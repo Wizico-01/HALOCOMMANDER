@@ -278,9 +278,6 @@ export default function ControlRoom({ headerExtra }) {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <RafelLogo size={38} />
           <div>
-            <div style={{ fontFamily: "'Outfit'", fontSize: 17, fontWeight: 900, color: C.white, letterSpacing: -0.3 }}>
-              RAFEL
-            </div>
             <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", letterSpacing: 2, fontFamily: "'DM Sans'" }}>CONTROL ROOM</div>
           </div>
         </div>
