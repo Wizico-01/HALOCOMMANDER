@@ -65,7 +65,7 @@ const FAQ = [
   ["How does pricing work?", "One licence per commander, billed monthly or yearly. Buy any number (3, 7, 12, 20 or more) and add more any time. There are no fixed packages."],
   ["Do we pay for the control room or administrators?", "No. Both are included free with every subscription."],
   ["What if a payment is late?", "A grace period keeps your commanders working. The panic button is never disabled for billing reasons."],
-  ["Do commanders need to install anything?", "No app store. They open the link on their phone and add it to the home screen."],
+  ["Do commanders need to install anything?", "They download the app on their phone and add it to the home screen."],
   ["Can other companies see our data?", "No. Each company is isolated at the database level."],
 ];
 
@@ -202,7 +202,7 @@ export default function HomePage() {
       </div></div></section>
 
       <section className="mk-sec" id="features"><div className="mk-wrap">
-        <Row tag="FOR COMMANDERS" title="Reporting that takes seconds" text="Commanders log each movement with a tap while keeping their eyes on the job. The movement log builds itself." pts={["Departure and arrival timestamped automatically", "Works from any phone, no app store", "Full task history for every commander"]} media={<Photo src={MEDIA.photos.commander} art={<PhoneArt />} alt="Commander app" />} />
+        <Row tag="FOR COMMANDERS" title="Reporting that takes seconds" text="Commanders log each movement with a tap while keeping their eyes on the job. The movement log builds itself." pts={["Departure and arrival timestamped automatically", "Works from any phone", "Full task history for every commander"]} media={<Photo src={MEDIA.photos.commander} art={<PhoneArt />} alt="Commander app" />} />
         <Row rev tag="LIVE LOCATION" title="See every team on the map" text="One tap shares a commander's position with the control room, who can open it straight in maps." pts={["Position updates in real time", "Control room sees who is sharing", "Stop sharing at any time"]} media={<Photo src={MEDIA.photos.escort} art={<MapArt />} alt="Live location map" />} />
         <Row tag="FOR THE CONTROL ROOM" title="An emergency never goes unseen" text="Every task, location and alert in one live dashboard. A panic alert triggers a loud alarm and shows who needs help." pts={["Instant alarm for panic alerts", "Search and filter every operation", "Responded alerts are recorded"]} media={<DashArt />} />
         <div className="mk-grid">{FEATURES.map(([Icon, t, d]) => <div className="mk-card" key={t}><Icon size={24} color={C.goldDark} strokeWidth={1.9} /><h3>{t}</h3><p>{d}</p></div>)}</div>

@@ -25,33 +25,17 @@ async function dbUpdate(table, col, val, updates) {
 }
 
 function RafelLogo({ size = 40 }) {
-  const rays = 42, r = size * 0.26, cx = size / 2, cy = size * 0.47;
-  const lines = [];
-  for (let i = 0; i < rays; i++) {
-    const a = (-178 + (176 / (rays - 1)) * i) * Math.PI / 180;
-    const inn = r + size * 0.03;
-    const out = r + size * 0.33 + (Math.abs(i - rays / 2) < rays * 0.15 ? size * 0.07 : 0);
-    lines.push(
-      <line key={i}
-        x1={cx + inn * Math.cos(a)} y1={cy + inn * Math.sin(a)}
-        x2={cx + out * Math.cos(a)} y2={cy + out * Math.sin(a)}
-        stroke="url(#crlg)" strokeWidth={size * 0.008}
-        strokeLinecap="round" opacity={0.95}
-      />
-    );
-  }
   return (
-    <svg width={size} height={size * 1.1} viewBox={`0 0 ${size} ${size * 1.1}`}>
-      <defs>
-        <radialGradient id="crlg" cx="50%" cy="47%" r="55%">
-          <stop offset="0%" stopColor="#ffc233" />
-          <stop offset="100%" stopColor="#f0a500" />
-        </radialGradient>
-      </defs>
-      {lines}
-      <circle cx={cx} cy={cy} r={r} fill={C.navy} />
-      <circle cx={cx} cy={cy} r={r * 0.55} fill="#f0a500" opacity={0.15} />
-    </svg>
+    <img
+      src="/logo.png"
+      alt="RAFEL"
+      style={{
+        height: size,
+        width: "auto",
+        objectFit: "contain",
+        display: "block",
+      }}
+    />
   );
 }
 
@@ -295,7 +279,7 @@ export default function ControlRoom({ headerExtra }) {
           <RafelLogo size={38} />
           <div>
             <div style={{ fontFamily: "'Outfit'", fontSize: 17, fontWeight: 900, color: C.white, letterSpacing: -0.3 }}>
-              HALO<span style={{ color: C.gold }}>COMMANDER</span>
+              RAFEL
             </div>
             <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", letterSpacing: 2, fontFamily: "'DM Sans'" }}>CONTROL ROOM</div>
           </div>
