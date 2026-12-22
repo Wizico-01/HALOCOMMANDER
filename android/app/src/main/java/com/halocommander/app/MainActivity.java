@@ -1,4 +1,4 @@
-package com.halocommander.app;
+package com.RAFEL.app;
 
 import com.getcapacitor.BridgeActivity;
 

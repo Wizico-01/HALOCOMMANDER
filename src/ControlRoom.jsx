@@ -24,7 +24,7 @@ async function dbUpdate(table, col, val, updates) {
   if (error) console.error('dbUpdate error:', table, error.message);
 }
 
-function HaloLogo({ size = 40 }) {
+function RafelLogo({ size = 40 }) {
   const rays = 42, r = size * 0.26, cx = size / 2, cy = size * 0.47;
   const lines = [];
   for (let i = 0; i < rays; i++) {
@@ -101,7 +101,7 @@ function currentLoc(task) {
   return { text: "Standby", color: C.textMuted };
 }
 
-export default function ControlRoom() {
+export default function ControlRoom({ headerExtra }) {
   const [tasks, setTasks] = useState([]);
   const [locs, setLocs] = useState({});
   const [panics, setPanics] = useState([]);
@@ -292,7 +292,7 @@ export default function ControlRoom() {
         boxShadow: "0 2px 16px rgba(13,27,62,0.25)",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <HaloLogo size={38} />
+          <RafelLogo size={38} />
           <div>
             <div style={{ fontFamily: "'Outfit'", fontSize: 17, fontWeight: 900, color: C.white, letterSpacing: -0.3 }}>
               HALO<span style={{ color: C.gold }}>COMMANDER</span>
@@ -329,6 +329,7 @@ export default function ControlRoom() {
           <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", fontFamily: "'DM Sans'" }}>
             {lastSync ? lastSync.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "Connecting..."}
           </div>
+          {headerExtra}
         </div>
       </div>
 
@@ -811,7 +812,7 @@ export default function ControlRoom() {
         zIndex: 100,
       }}>
         <div style={{ fontSize: 10, color: C.textMuted, fontFamily: "'DM Sans'", letterSpacing: 0.5 }}>
-          HALOCOMMANDER · Halogen Group · Journey Management System · Real-time sync
+          RAFEL · Rafel Global · Journey Management System · Real-time sync
         </div>
         <div style={{ fontSize: 10, fontWeight: 700, color: activePanics.length > 0 ? C.danger : ongoing.length > 0 ? C.goldDark : C.textMuted, fontFamily: "'DM Sans'" }}>
           {activePanics.length > 0 ? `🚨 ${activePanics.length} PANIC ALERT${activePanics.length > 1 ? "S" : ""}` : ongoing.length > 0 ? `⚡ ${ongoing.length} active operation${ongoing.length > 1 ? "s" : ""}` : "All clear"}

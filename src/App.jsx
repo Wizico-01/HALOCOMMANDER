@@ -48,7 +48,7 @@ const getWeek = (d) => {
 const getMonth = (d) =>
   new Date(d).toLocaleString("default", { month: "long" });
 const hashPw = (s) =>
-  btoa(encodeURIComponent(s + "halocommander_2026")).slice(0, 32);
+  btoa(encodeURIComponent(s + "RAFEL_2026")).slice(0, 32);
 
 // ─── SUPABASE HELPERS ─────────────────────────────────────────────────────────
 async function dbGetAll(table) {
@@ -86,7 +86,7 @@ async function dbUpdate(table, col, val, updates) {
 }
 
 // ─── LOGO ─────────────────────────────────────────────────────────────────────
-function HaloLogo({ size = 48 }) {
+function RafelLogo({ size = 48 }) {
   const rays = 42,
     r = size * 0.26,
     cx = size / 2,
@@ -1147,7 +1147,7 @@ function AuthScreen({ onAuth }) {
               boxShadow: C.shadowLg,
             }}
           >
-            <HaloLogo size={56} />
+            <RafelLogo size={56} />
           </div>
           <div
             style={{
@@ -1169,7 +1169,7 @@ function AuthScreen({ onAuth }) {
               letterSpacing: 1,
             }}
           >
-            HALOGEN GROUP · JOURNEY MANAGEMENT
+            Rafel Global · JOURNEY MANAGEMENT
           </div>
         </div>
 
@@ -1335,7 +1335,7 @@ function AuthScreen({ onAuth }) {
             fontFamily: "'DM Sans'",
           }}
         >
-          Halogen Group · Confidential System
+          Rafel Global · Confidential System
         </p>
       </div>
     </div>
@@ -1343,7 +1343,7 @@ function AuthScreen({ onAuth }) {
 }
 
 // ─── COMMANDER APP ────────────────────────────────────────────────────────────
-function CommanderApp({ user, onLogout }) {
+export function CommanderApp({ user, onLogout }) {
   const [screen, setScreen] = useState("home");
   const [tasks, setTasks] = useState([]);
   const [activeTask, setActiveTask] = useState(null);
@@ -1547,7 +1547,7 @@ function CommanderApp({ user, onLogout }) {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <HaloLogo size={34} />
+          <RafelLogo size={34} />
           <div>
             <div
               style={{
@@ -1568,7 +1568,7 @@ function CommanderApp({ user, onLogout }) {
                 fontFamily: "'DM Sans'",
               }}
             >
-              HALOGEN GROUP
+              Rafel Global
             </div>
           </div>
         </div>
@@ -1638,7 +1638,7 @@ function CommanderApp({ user, onLogout }) {
                   opacity: 0.07,
                 }}
               >
-                <HaloLogo size={160} />
+                <RafelLogo size={160} />
               </div>
               <div
                 style={{
@@ -2631,7 +2631,7 @@ function CommanderApp({ user, onLogout }) {
 export default function App() {
   const [user, setUser] = useState(() => {
     try {
-      const saved = localStorage.getItem("halocommander_session");
+      const saved = localStorage.getItem("RAFEL_session");
       return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
@@ -2653,12 +2653,12 @@ export default function App() {
   }, []);
 
   function handleLogin(u) {
-    localStorage.setItem("halocommander_session", JSON.stringify(u));
+    localStorage.setItem("RAFEL_session", JSON.stringify(u));
     setUser(u);
   }
 
   function handleLogout() {
-    localStorage.removeItem("halocommander_session");
+    localStorage.removeItem("RAFEL_session");
     setUser(null);
   }
 

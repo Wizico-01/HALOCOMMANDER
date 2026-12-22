@@ -1,0 +1,75 @@
+import { useEffect } from "react";
+import { AuthProvider, useAuth } from "./auth/AuthContext.jsx";
+import LoginScreen from "./auth/LoginScreen.jsx";
+import ChangePasswordScreen from "./auth/ChangePasswordScreen.jsx";
+import NoAccess from "./auth/NoAccess.jsx";
+import AccountMenu from "./auth/AccountMenu.jsx";
+import AdminPage from "./admin/CommanderManagement.jsx";
+import HomePage, { RegisterPage } from "./HomePage.jsx";
+import { CommanderApp } from "./App.jsx";
+import ControlRoom from "./ControlRoom.jsx";
+import { navigate, usePath } from "./lib/nav.js";
+import { FontStyles, RafelLogo, C } from "./ui.jsx";
+
+// Which screen does this role get at this URL? (Pure function, unit-tested.)
+export function resolveView(profile, path) {
+  if (profile.role === "commander") return { view: "commander", canonical: "/" };
+  if (path.startsWith("/admin") && profile.role === "company_admin") return { view: "admin", canonical: "/admin" };
+  return { view: "control", canonical: "/control" };
+}
+
+// Adapts the new profile to the `user` object the existing CommanderApp already expects.
+export function toCommanderUser(profile) {
+  return {
+    id: profile.id,
+    fullName: profile.full_name,
+    username: profile.username || profile.email, // stable + unique per commander
+    email: profile.email,
+  };
+}
+
+function Splash() {
+  return (
+    <div style={{ minHeight: "100vh", background: C.bg, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <FontStyles />
+      <div style={{ opacity: 0.9 }}><RafelLogo size={64} /></div>
+    </div>
+  );
+}
+
+function Router() {
+  const { loading, session, profile, error, signOut } = useAuth();
+  const path = usePath();
+
+  const ready = !!(session && profile && profile.status === "active" && !profile.must_change_password);
+  const target = ready ? resolveView(profile, path) : null;
+
+  useEffect(() => {
+    if (target && path !== target.canonical) navigate(target.canonical, { replace: true });
+  }, [target?.canonical, path]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loading) return <Splash />;
+  if (!session) {
+    // Installed app (home-screen / Capacitor) goes straight to sign-in; website visitors see the homepage.
+    const installed = !!window.Capacitor || window.matchMedia?.("(display-mode: standalone)").matches;
+    if (path === "/register") return <RegisterPage />;
+    if (path === "/" && !installed) return <HomePage />;
+    return <LoginScreen />;
+  }
+  if (error) return <NoAccess reason="error" />;
+  if (!profile) return <NoAccess reason="no-profile" />;
+  if (profile.status !== "active") return <NoAccess reason="deactivated" />;
+  if (profile.must_change_password) return <ChangePasswordScreen />;
+
+  if (target.view === "commander") return <CommanderApp user={toCommanderUser(profile)} onLogout={signOut} />;
+  if (target.view === "admin") return <AdminPage />;
+  return <ControlRoom headerExtra={<AccountMenu />} />;
+}
+
+export default function Root() {
+  return (
+    <AuthProvider>
+      <Router />
+    </AuthProvider>
+  );
+}
