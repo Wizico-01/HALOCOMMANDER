@@ -112,7 +112,6 @@ export default function CommanderManagement() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <RafelLogo size={36} />
           <div>
-            <div style={{ fontFamily: "'Outfit'", fontSize: 16, fontWeight: 900, color: C.white }}>HALO<span style={{ color: C.gold }}>COMMANDER</span></div>
             <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", letterSpacing: 2 }}>{(profile?.companies?.name || "").toUpperCase()} · COMMANDER MANAGEMENT</div>
           </div>
         </div>
