@@ -3,6 +3,7 @@
 import { requireCaller } from "../_shared/auth.ts";
 import { handle, HttpError, json, mapDbError } from "../_shared/http.ts";
 import { validateNewPassword } from "../_shared/password.ts";
+import { corsHeaders } from "../_shared/cors.ts";
 
 Deno.serve(handle(async (req) => {
   const caller = await requireCaller(req, ["company_admin", "control_room", "commander"]);
