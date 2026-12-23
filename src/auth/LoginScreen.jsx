@@ -33,7 +33,7 @@ export default function LoginScreen() {
           <Btn type="submit" disabled={busy}>{busy ? "Signing in..." : "Sign In"}</Btn>
         </div>
         <p style={{ textAlign: "center", marginTop: 16, fontSize: 12, color: C.textSub, fontFamily: "'DM Sans'", lineHeight: 1.6 }}>
-          Accounts are created by your company administrator.<br />
+          Sign in with your assigned work email.<br />
           Forgot your password? Ask your administrator to reset it.
         </p>
       </form>
