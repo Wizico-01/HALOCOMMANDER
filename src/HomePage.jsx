@@ -157,7 +157,7 @@ const go = (p) => (e) => { e.preventDefault(); window.scrollTo(0, 0); navigate(p
 const Cta = ({ dark }) => (
   <div className="mk-cta">
     <a href="/register" className="mk-btn mk-gold" onClick={go("/register")}>Register your company</a>
-    <a href="/login" className={`mk-btn ${dark ? "mk-ghost-dark" : "mk-ghost"}`} onClick={go("/login")}>Admin login</a>
+    <a href="/login" className={`mk-btn ${dark ? "mk-ghost-dark" : "mk-ghost"}`} onClick={go("/login")}>Login</a>
   </div>
 );
 const Row = ({ rev, tag, title, text, pts, media }) => (
@@ -180,7 +180,7 @@ export default function HomePage() {
         </a>
         <nav className="mk-links"><a href="#services">Services</a><a href="#features">Features</a><a href="#video">Video</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
         <div style={{ display: "flex", gap: 8 }}>
-          <a href="/login" className="mk-btn mk-ghost" style={{ padding: "9px 16px", fontSize: 13 }} onClick={go("/login")}>Admin login</a>
+          <a href="/login" className="mk-btn mk-ghost" style={{ padding: "9px 16px", fontSize: 13 }} onClick={go("/login")}>Login</a>
           <a href="/register" className="mk-btn mk-gold" style={{ padding: "9px 16px", fontSize: 13 }} onClick={go("/register")}>Register</a>
         </div>
       </div></header>
@@ -249,7 +249,7 @@ export default function HomePage() {
 
       <footer className="mk-foot"><div className="mk-wrap" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 14 }}>
         <span>© {new Date().getFullYear()} Rafel Global. All rights reserved.</span>
-        <span><a href="#features">Features</a> · <a href="#pricing">Pricing</a> · <a href="/register" onClick={go("/register")}>Register</a> · <a href="/login" onClick={go("/login")}>Admin login</a> · <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a></span>
+        <span><a href="#features">Features</a> · <a href="#pricing">Pricing</a> · <a href="/register" onClick={go("/register")}>Register</a> · <a href="/login" onClick={go("/login")}>Login</a> · <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a></span>
       </div></footer>
     </div>
   );

@@ -14,6 +14,7 @@ export default function ChangePasswordScreen() {
   const [pw2, setPw2] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
 
   async function submit(e) {
     e.preventDefault();
@@ -25,8 +26,77 @@ export default function ChangePasswordScreen() {
     const { error } = await callFn("change-password", { newPassword: pw });
     if (error) { setBusy(false); setErr(error); return; }
     await supabase.auth.refreshSession();
+    setBusy(false);
+    setDone(true);
+  }
+
+  async function handleContinue() {
+    setBusy(true);
     await refreshProfile();
     setBusy(false);
+  }
+
+  if (done) {
+    return (
+      <Page>
+        <BrandHeader subtitle="ACCOUNT SECURED" />
+        <div
+          className="au"
+          style={{
+            background: C.white,
+            borderRadius: 20,
+            padding: "32px 24px",
+            boxShadow: C.shadowLg,
+            border: `1.5px solid ${C.border}`,
+            textAlign: "center",
+          }}
+        >
+          <div
+            style={{
+              width: 60,
+              height: 60,
+              borderRadius: "50%",
+              background: C.successBg,
+              border: `1.5px solid ${C.success}`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 28,
+              color: C.success,
+              margin: "0 auto 16px",
+              fontWeight: 700,
+            }}
+          >
+            ✓
+          </div>
+          <h2
+            style={{
+              fontFamily: "'Outfit', sans-serif",
+              fontSize: 20,
+              fontWeight: 800,
+              color: C.navy,
+              margin: "0 0 8px",
+            }}
+          >
+            Password Changed Successfully
+          </h2>
+          <p
+            style={{
+              fontSize: 13,
+              color: C.textSub,
+              fontFamily: "'DM Sans', sans-serif",
+              lineHeight: 1.6,
+              marginBottom: 24,
+            }}
+          >
+            Your account is now secured with your new password. Click below to continue to your dashboard.
+          </p>
+          <Btn type="button" onClick={handleContinue} disabled={busy}>
+            {busy ? "Loading..." : "Continue to Dashboard"}
+          </Btn>
+        </div>
+      </Page>
+    );
   }
 
   return (

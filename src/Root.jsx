@@ -13,8 +13,14 @@ import { FontStyles, RafelLogo, C } from "./ui.jsx";
 
 // Which screen does this role get at this URL? (Pure function, unit-tested.)
 export function resolveView(profile, path) {
-  if (profile.role === "commander") return { view: "commander", canonical: "/" };
-  if (path.startsWith("/admin") && profile.role === "company_admin") return { view: "admin", canonical: "/admin" };
+  if (profile.role === "commander") {
+    return { view: "commander", canonical: "/" };
+  }
+  if (profile.role === "company_admin") {
+    if (path.startsWith("/control")) return { view: "control", canonical: "/control" };
+    return { view: "admin", canonical: "/admin" };
+  }
+  // control_room (or any other role) is strictly locked to /control
   return { view: "control", canonical: "/control" };
 }
 
@@ -25,6 +31,7 @@ export function toCommanderUser(profile) {
     fullName: profile.full_name,
     username: profile.username || profile.email, // stable + unique per commander
     email: profile.email,
+    companyName: profile.company_name || profile.companies?.name || "",
   };
 }
 
