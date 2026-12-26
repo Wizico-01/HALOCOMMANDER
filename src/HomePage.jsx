@@ -620,7 +620,7 @@ export default function HomePage() {
                   </div>
                 <h3>Invoice &amp; bank transfer</h3>
                 <p style={{ marginBottom: 16 }}>
-                  Built for organisations requiring formal quotations, purchase workflows and verified transfer onboarding.
+                  For organisations requiring formal quotations, purchase workflows and verified transfer onboarding.
                 </p>
                 <ul className="mk-ck">
                   {CORPORATE_POINTS.map((pt) => (
