@@ -64,14 +64,6 @@ const ROLES = [
   ["Company admins", UserCheck, ["Create commander accounts", "Reset passwords, end sessions", "See licences in use", "Always free, no licence"]],
 ];
 
-const SECURITY = [
-  ["Tenant isolation", "Each company is walled off at the database, not just in the screen."],
-  ["Admin-controlled access", "No public sign-up. Only your administrators create accounts."],
-  ["Forced password change", "Temporary passwords must be replaced at first login, enforced by the server."],
-  ["Panic never switched off", "Emergency alerts keep working even if a payment is late."],
-  ["Audit log", "Account creation, resets and changes are recorded permanently."],
-  ["Instant revocation", "Deactivate someone and their access ends immediately."],
-];
 
 const STEPS = [
   ["1", "Register your company", "Tell us about your operation and team size."],
@@ -100,11 +92,11 @@ const CORPORATE_POINTS = [
 ];
 
 const INCLUDED = [
-  "Control room dashboard (included)",
-  "Company administrators (included)",
+  "Control room dashboard",
+  "Company administrators",
   "Panic alerts & alarm",
   "Live location sharing",
-  "Situation reports & task history",
+  "Commanders App",
   "Audit log & access controls",
 ];
 
@@ -573,24 +565,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Security */}
-      <section className="mk-sec" id="security">
-        <div className="mk-wrap">
-          <div className="mk-h2">Security you can explain to your clients</div>
-          <div className="mk-sub">Built for operations where trust matters.</div>
-          <div className="mk-grid">
-            {SECURITY.map(([t, d]) => (
-              <div className="mk-card" key={t}>
-                <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Lock size={17} color={C.navy} strokeWidth={2} />
-                  {t}
-                </h3>
-                <p>{d}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* How It Works */}
       <section className="mk-sec mk-alt" id="how-it-works">
@@ -620,11 +594,11 @@ export default function HomePage() {
             <div className="mk-card mk-onboard-card" style={{ borderColor: C.goldBorder }}>
               <div>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 12px", borderRadius: 999, background: C.goldBg, color: C.goldDark, fontSize: 12, fontWeight: 700 }}>
-                  <CheckCircle2 size={15} /> Self-service onboarding
+                  <CheckCircle2 size={15} /> Admin Self-service
                 </div>
-                <h3>Instant monthly activation</h3>
+                <h3>Instant activation</h3>
                 <p style={{ marginBottom: 16 }}>
-                  Built for teams ready to launch directly online with transparent monthly commander licensing.
+                  For Admins ready to register and launch online
                 </p>
                 <ul className="mk-ck">
                   {SELF_SERVICE_POINTS.map((pt) => (
@@ -642,8 +616,8 @@ export default function HomePage() {
             <div className="mk-card mk-onboard-card">
               <div>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 12px", borderRadius: 999, background: C.bg, color: C.navy, fontSize: 12, fontWeight: 700 }}>
-                  <Briefcase size={15} /> Corporate onboarding
-                </div>
+                  <Briefcase size={15} /> Corporate Set-up                
+                  </div>
                 <h3>Invoice &amp; bank transfer</h3>
                 <p style={{ marginBottom: 16 }}>
                   Built for organisations requiring formal quotations, purchase workflows and verified transfer onboarding.
