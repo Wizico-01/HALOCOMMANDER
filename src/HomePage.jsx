@@ -25,9 +25,9 @@ import {
 } from "lucide-react";
 
 // ── EDIT THESE ────────────────────────────────────────────────────────────────
-export const CONTACT_EMAIL = "hello@yourcompany.com";
-export const CONTACT_WHATSAPP = "2340000000000"; // international format, no + or spaces
-export const MONTHLY_PRICE_PER_COMMANDER = null; // e.g. 25000 (configurable placeholder; null shows "Configured at checkout")
+export const CONTACT_EMAIL = "rafelglobal1@gmail.com";
+export const CONTACT_WHATSAPP = "2348167631876"; // international format, no + or spaces
+export const MONTHLY_PRICE_PER_COMMANDER = 3500; // e.g. 25000 (configurable placeholder; null shows "Configured at checkout")
 export const CURRENCY_SYMBOL = "₦";
 export const CORPORATE_ENQUIRY_PATH = "/contact-sales";
 
@@ -652,6 +652,19 @@ export default function HomePage() {
               <p style={{ color: "rgba(255,255,255,.78)", lineHeight: 1.65, marginBottom: 18 }}>
                 Each commander requires one licence, billed monthly. Select your required number of licences and add more as your operation grows.
               </p>
+
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, margin: "4px 0 6px" }}>
+  <span style={{ fontFamily: "'Outfit'", fontSize: "clamp(34px,4.5vw,44px)", fontWeight: 900, color: "#fff", lineHeight: 1 }}>
+    {CURRENCY_SYMBOL}
+    {MONTHLY_PRICE_PER_COMMANDER.toLocaleString()}
+  </span>
+  <span style={{ color: "rgba(255,255,255,.75)", fontSize: 15, fontWeight: 600 }}>
+    per licence / billed monthly
+  </span>
+</div>
+<div style={{ fontSize: 13, color: C.goldLight, marginBottom: 18 }}>
+  Control room dashboard &amp; company admins, Commanders App, included at no extra cost.
+</div>
 
               <div className="mk-calc">
                 <label htmlFor="licence-count" style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.goldLight, marginBottom: 8 }}>
