@@ -662,9 +662,6 @@ export default function HomePage() {
     per licence / billed monthly
   </span>
 </div>
-<div style={{ fontSize: 13, color: C.goldLight, marginBottom: 18 }}>
-  Control room dashboard &amp; company admins, Commanders App, included at no extra cost.
-</div>
 
               <div className="mk-calc">
                 <label htmlFor="licence-count" style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.goldLight, marginBottom: 8 }}>
