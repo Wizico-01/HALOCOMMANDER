@@ -5,7 +5,9 @@ import ChangePasswordScreen from "./auth/ChangePasswordScreen.jsx";
 import NoAccess from "./auth/NoAccess.jsx";
 import AccountMenu from "./auth/AccountMenu.jsx";
 import AdminPage from "./admin/CommanderManagement.jsx";
-import HomePage, { RegisterPage } from "./HomePage.jsx";
+import HomePage from "./HomePage.jsx";
+import RegisterPage from "./RegisterPage.jsx";
+import CorporateEnquiryPage from "./CorporateEnquiryPage.jsx";
 import { CommanderApp } from "./App.jsx";
 import ControlRoom from "./ControlRoom.jsx";
 import { navigate, usePath } from "./lib/nav.js";
@@ -60,6 +62,7 @@ function Router() {
     // Installed app (home-screen / Capacitor) goes straight to sign-in; website visitors see the homepage.
     const installed = !!window.Capacitor || window.matchMedia?.("(display-mode: standalone)").matches;
     if (path === "/register") return <RegisterPage />;
+    if (path === "/contact-sales") return <CorporateEnquiryPage />;
     if (path === "/" && !installed) return <HomePage />;
     return <LoginScreen />;
   }
