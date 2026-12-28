@@ -512,7 +512,6 @@ const toggleHeroSound = () => {
           aria-label={heroMuted ? "Unmute background video" : "Mute background video"}
         >
           {heroMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          {heroMuted ? "Unmute" : "Mute"}
         </button>
       </section>
 
