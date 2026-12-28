@@ -15,6 +15,8 @@ import {
   Lock,
   Smartphone,
   UserCheck,
+  Volume2,
+  VolumeX,
   Play,
   Menu,
   X,
@@ -132,6 +134,12 @@ html{scroll-behavior:smooth}
 .mk-hero{background:radial-gradient(circle at 82% 8%,#1a2d55,${C.navy} 62%);color:#fff;padding:72px 0 84px}
 .mk-hero h1{font-family:'Outfit';font-size:clamp(32px,5.2vw,52px);font-weight:900;line-height:1.08;letter-spacing:-1px}
 .mk-hero p{font-size:clamp(16px,2vw,18px);line-height:1.65;color:rgba(255,255,255,.78);margin:18px 0 28px;max-width:560px}
+.mk-hero{position:relative;overflow:hidden;background:${C.navy};color:#fff;padding:72px 0 84px}
+.mk-hero-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.mk-hero-overlay{position:absolute;inset:0;background:linear-gradient(90deg,rgba(13,27,62,.92) 0%,rgba(13,27,62,.68) 60%,rgba(13,27,62,.45) 100%);z-index:1}
+.mk-hero .mk-wrap{position:relative;z-index:2}
+.mk-sound-btn{position:absolute;right:20px;bottom:20px;z-index:3;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.32);background:rgba(13,27,62,.72);color:#fff;font-size:13px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px)}
+.mk-sound-btn:hover{border-color:${C.gold}}
 .mk-split{display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
 .mk-rev .mk-media{order:-1}
 .mk-cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
@@ -307,6 +315,17 @@ export default function HomePage() {
   const [licences, setLicences] = useState(5);
   const burgerRef = useRef(null);
   const closeBtnRef = useRef(null);
+  const heroVideoRef = useRef(null);
+  const [heroMuted, setHeroMuted] = useState(true);
+
+const toggleHeroSound = () => {
+  const vid = heroVideoRef.current;
+  if (!vid) return;
+  const nextMuted = !heroMuted;
+  vid.muted = nextMuted;
+  if (!nextMuted) vid.play().catch(() => {});
+  setHeroMuted(nextMuted);
+};
 
   useEffect(() => {
     const onScroll = () => setShowFloatingSales(window.scrollY > 420);
@@ -457,6 +476,18 @@ export default function HomePage() {
 
       {/* Hero Section */}
       <section className="mk-hero">
+        <video
+          ref={heroVideoRef}
+          className="mk-hero-vid"
+          src="/videos/hero.mp4"
+          autoPlay
+          loop
+          muted={heroMuted}
+          playsInline
+          preload="auto"
+        />
+        <div className="mk-hero-overlay" aria-hidden="true" />
+
         <div className="mk-wrap">
           <div style={{ maxWidth: 680 }}>
             <h1>Connecting Field Operations to Command Centers.</h1>
@@ -473,6 +504,16 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+
+        <button
+          type="button"
+          className="mk-sound-btn"
+          onClick={toggleHeroSound}
+          aria-label={heroMuted ? "Unmute background video" : "Mute background video"}
+        >
+          {heroMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          {heroMuted ? "Unmute" : "Mute"}
+        </button>
       </section>
 
       {/* Services */}
