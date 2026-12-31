@@ -9,6 +9,7 @@ import HomePage from "./HomePage.jsx";
 import RegisterPage from "./RegisterPage.jsx";
 import RegisterSuccessPage from "./RegisterSuccessPage.jsx";
 import CorporateEnquiryPage from "./CorporateEnquiryPage.jsx";
+import SuperadminDashboard from "./components/SuperadminDashboard.jsx";
 import { CommanderApp } from "./App.jsx";
 import ControlRoom from "./ControlRoom.jsx";
 import { navigate, usePath } from "./lib/nav.js";
@@ -16,6 +17,9 @@ import { FontStyles, RafelLogo, C } from "./ui.jsx";
 
 // Which screen does this role get at this URL? (Pure function, unit-tested.)
 export function resolveView(profile, path) {
+  if (profile.role === "superadmin") {
+    return { view: "superadmin", canonical: "/superadmin" };
+  }
   if (profile.role === "commander") {
     return { view: "commander", canonical: "/" };
   }
@@ -35,6 +39,7 @@ export function toCommanderUser(profile) {
     username: profile.username || profile.email, // stable + unique per commander
     email: profile.email,
     companyName: profile.company_name || profile.companies?.name || "",
+    regionState: profile.region_state || "",
   };
 }
 
@@ -62,7 +67,7 @@ function Router() {
   if (!session) {
     // Installed app (home-screen / Capacitor) goes straight to sign-in; website visitors see the homepage.
     const installed = !!window.Capacitor || window.matchMedia?.("(display-mode: standalone)").matches;
-    if (path === "/register") return <RegisterPage />;
+    if (path === "/register" || path === "/request-trial") return <RegisterPage />;
     if (path === "/register/success") return <RegisterSuccessPage />;
     if (path === "/contact-sales") return <CorporateEnquiryPage />;
     if (path === "/" && !installed) return <HomePage />;
@@ -74,6 +79,7 @@ function Router() {
   if (profile.status !== "active") return <NoAccess reason="deactivated" />;
   if (profile.must_change_password) return <ChangePasswordScreen />;
 
+  if (target.view === "superadmin") return <SuperadminDashboard />;
   if (target.view === "commander") return <CommanderApp user={toCommanderUser(profile)} onLogout={signOut} />;
   if (target.view === "admin") return <AdminPage />;
   return <ControlRoom headerExtra={<AccountMenu />} />;
