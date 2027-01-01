@@ -63,20 +63,21 @@ export default function RegisterPage() {
       }
 
       // 2. Create the company record
-      const companyCode =
+      const slug =
         companyName
-          .toUpperCase()
-          .replace(/[^A-Z0-9]/g, "")
-          .slice(0, 6) +
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 40) +
         "-" +
-        Math.floor(1000 + Math.random() * 9000);
+        Math.random().toString(36).slice(2, 6);
 
       const { data: company, error: companyError } = await supabase
         .from("companies")
         .insert({
           name: companyName,
-          code: companyCode,
-          status: "active",
+          slug,
+          licence_limit: 3,
         })
         .select()
         .single();
@@ -112,7 +113,7 @@ export default function RegisterPage() {
 
       setRegistered({
         companyName: company.name,
-        companyCode: company.code,
+        companyCode: company.slug,
         email,
       });
     } catch (error) {
