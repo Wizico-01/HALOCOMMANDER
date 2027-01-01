@@ -6,34 +6,76 @@ import { navigate } from "../lib/nav.js";
 import { AlertBox, Btn, C, Card, FontStyles, RafelLogo, Input, Modal } from "../ui.jsx";
 
 const FN = "manage-commanders";
+const CORPORATE_ENQUIRY_PATH = "/contact-sales";
+const PLATFORM_FEE_MONTHLY = 61500;
+const MONTHLY_PRICE_PER_COMMANDER = 3500;
+
 const smallBtn = (color) => ({
   background: "transparent", border: `1px solid ${color}55`, color, borderRadius: 8, padding: "5px 10px",
   fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "'DM Sans'", whiteSpace: "nowrap",
 });
 
-// Monthly packages shown inside Admin Dashboard (NO "Request Free Trial" button)
-const MONTHLY_PACKAGES = [
+const BILLING_CYCLES = [
+  { id: "monthly", label: "Monthly", discount: "No discount", note: "Billed monthly", months: 1 },
+  { id: "quarterly", label: "Quarterly", discount: "5% off", note: "Paid upfront (3 months)", months: 3 },
+  { id: "annually", label: "Annually", discount: "10% off", note: "Paid upfront (12 months)", months: 12 },
+];
+
+const PACKAGES = [
   {
-    code: "starter_monthly",
-    name: "Starter Monthly",
-    licences: 5,
-    amountNgn: 25000,
-    perks: ["5 Commander licences", "Live SitRep & panic alerts", "Core admin management"],
+    id: "essential",
+    name: "RAFEL Essential",
+    licences: 10,
+    licenceLabel: "10 Commander Licences",
+    prices: { monthly: 96500, quarterly: 275025, annually: 1042200 },
   },
   {
-    code: "regional_monthly",
-    name: "Regional Monthly",
-    licences: 15,
-    amountNgn: 65000,
-    perks: ["15 Commander licences", "Regional control room access", "Priority dispatch & audit logs"],
+    id: "standard",
+    name: "RAFEL Standard",
+    licences: 20,
+    licenceLabel: "20 Commander Licences",
+    prices: { monthly: 131500, quarterly: 374775, annually: 1420200 },
   },
   {
-    code: "command_monthly",
-    name: "Command Monthly",
-    licences: 30,
-    amountNgn: 120000,
-    perks: ["30 Commander licences", "Multi-region control room accounts", "Full fleet & SLA oversight"],
+    id: "advanced",
+    name: "RAFEL Advanced",
+    licences: 50,
+    licenceLabel: "50 Commander Licences",
+    prices: { monthly: 236500, quarterly: 674025, annually: 2554200 },
   },
+  {
+    id: "premium",
+    name: "RAFEL Premium",
+    licences: 100,
+    licenceLabel: "100 Commander Licences",
+    prices: { monthly: 411500, quarterly: 1172775, annually: 4444200 },
+  },
+  {
+    id: "custom",
+    name: "RAFEL Custom",
+    licences: null,
+    licenceLabel: "Above 100 Commander Licences",
+    isCustom: true,
+  },
+];
+
+// Identical across every package.
+const PACKAGE_FEATURES = [
+  { id: "commander_app", label: "Commander reporting application" },
+  { id: "control_room", label: "Centralized control room dashboard" },
+  { id: "arrival_departure", label: "Arrival and departure reporting" },
+  { id: "panic_alerts", label: "Panic button and emergency alerts" },
+  { id: "report_filtering", label: "Report filtering and search" },
+  { id: "report_history", label: "Operational report history" },
+  { id: "multi_control_room", label: "Multiple regional control room accounts" },
+  { id: "licence_lifecycle", label: "Commander licence management & deactivation" },
+  { id: "audit_logs", label: "Audit logs" },
+  { id: "org_admin", label: "Organization administrator dashboard" },
+  { id: "subscription_mgmt", label: "Subscription management" },
+  { id: "payment_invoices", label: "Payment history and downloadable invoices" },
+  { id: "priority_support", label: "Priority customer support" },
+  { id: "assisted_onboarding", label: "Assisted onboarding" },
+  { id: "training", label: "Commander and control room training" },
 ];
 
 function StatusPill({ commander }) {
@@ -55,6 +97,7 @@ function Stat({ label, value, color }) {
 export default function CommanderManagement() {
   const { profile, signOut } = useAuth();
   const [viewMode, setViewMode] = useState("commanders"); // "commanders" | "packages"
+  const [billingCycle, setBillingCycle] = useState("monthly"); // "monthly" | "quarterly" | "annually"
   const [commanders, setCommanders] = useState([]);
   const [assigned, setAssigned] = useState(0);
   const [sub, setSub] = useState(null);
@@ -65,13 +108,14 @@ export default function CommanderManagement() {
   const [showCreate, setShowCreate] = useState(false);
   const [confirm, setConfirm] = useState(null);   // { type, commander }
   const [secret, setSecret] = useState(null);     // { title, name, email, password } shown ONCE
-  const [selectedPkg, setSelectedPkg] = useState(null); // package confirmation modal
+  const [selectedPkg, setSelectedPkg] = useState(null); // { pkg, cycleMeta, amountNgn }
   const [checkingOut, setCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState("");
 
   const companyId = profile?.company_id;
+  const activeCycleMeta = BILLING_CYCLES.find((c) => c.id === billingCycle) || BILLING_CYCLES[0];
 
   const load = useCallback(async () => {
     const [p, l, s] = await Promise.all([
@@ -128,7 +172,7 @@ export default function CommanderManagement() {
       }
 
       setNotice(
-        `Subscription active (${data.planCode || "monthly"} · ${data.licenceCount || 0} licences). Regional control & commander access are live.`
+        `Subscription active (${data.planCode || "plan"} · ${data.licenceCount || 0} licences). Regional control & commander access are live.`
       );
       setViewMode("commanders");
       await load();
@@ -189,7 +233,10 @@ export default function CommanderManagement() {
       const { data, error } = await supabase.functions.invoke("init-paystack", {
         body: {
           companyId,
-          planCode: selectedPkg.code,
+          planCode: `${selectedPkg.pkg.id}_${selectedPkg.cycleMeta.id}`,
+          billingCycle: selectedPkg.cycleMeta.id,
+          amountNgn: selectedPkg.amountNgn,
+          licenceCount: selectedPkg.pkg.licences,
           callbackUrl,
         },
       });
@@ -226,14 +273,14 @@ export default function CommanderManagement() {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button onClick={() => setViewMode(viewMode === "packages" ? "commanders" : "packages")} style={{ ...smallBtn(C.goldLight), border: `1px solid ${C.goldBorder}` }}>
-            {viewMode === "packages" ? "← Commanders" : "Monthly Plans"}
+            {viewMode === "packages" ? "← Commanders" : "Subscription Plans"}
           </button>
           <button onClick={() => navigate("/control")} style={{ ...smallBtn("#ffffff"), border: "1px solid rgba(255,255,255,0.25)" }}>← Control Room</button>
           <button onClick={signOut} style={{ ...smallBtn("#ffffff"), border: "1px solid rgba(255,255,255,0.25)" }}>Sign Out</button>
         </div>
       </div>
 
-      <div style={{ maxWidth: 1000, margin: "0 auto", padding: "24px 16px" }}>
+      <div style={{ maxWidth: 1120, margin: "0 auto", padding: "24px 16px" }}>
         {notice && <AlertBox type="success" onClose={() => setNotice("")}>{notice}</AlertBox>}
         {loadError && <AlertBox type="error">{loadError}</AlertBox>}
 
@@ -246,11 +293,11 @@ export default function CommanderManagement() {
                   Free Trial Expired
                 </div>
                 <div style={{ fontSize: 14, color: C.navy, marginTop: 4, lineHeight: 1.5 }}>
-                  Your 7-day free trial (3 Commander licences) has expired. Subscribe to a 1-month package to restore Commander licences, regional control room access, and full admin features.
+                  Your 7-day free trial (3 Commander licences) has expired. Subscribe to a package to restore Commander licences, regional control room access, and full admin features.
                 </div>
               </div>
               <Btn variant="gold" onClick={() => setViewMode("packages")}>
-                Subscribe (Monthly)
+                View Subscription Plans
               </Btn>
             </div>
           </Card>
@@ -265,13 +312,17 @@ export default function CommanderManagement() {
 
         {viewMode === "packages" ? (
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, flexWrap: "wrap", gap: 12 }}>
               <div>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 2, color: C.goldDark, textTransform: "uppercase", marginBottom: 4 }}>
+                  SUBSCRIPTION PACKAGES
+                </div>
                 <h2 style={{ fontFamily: "'Outfit'", fontSize: 22, fontWeight: 800, color: C.navy, margin: 0 }}>
-                  Monthly Subscription Packages
+                  One full platform. Five capacity options.
                 </h2>
-                <div style={{ fontSize: 13, color: C.textSub, marginTop: 4 }}>
-                  Select a 1-month plan to confirm and pay via Paystack. Unlocks Commander licences and regional control room access.
+                <div style={{ fontSize: 13, color: C.textSub, marginTop: 6, lineHeight: 1.6, maxWidth: 720 }}>
+                  Every RAFEL subscription includes full platform access, priority customer support, assisted onboarding and all operational reporting capabilities.
+                  Formula: ₦{PLATFORM_FEE_MONTHLY.toLocaleString("en-NG")} monthly platform fee + ₦{MONTHLY_PRICE_PER_COMMANDER.toLocaleString("en-NG")} per commander licence.
                 </div>
               </div>
               <button onClick={() => setViewMode("commanders")} style={smallBtn(C.navy)}>
@@ -279,38 +330,109 @@ export default function CommanderManagement() {
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
-              {MONTHLY_PACKAGES.map((pkg) => (
-                <Card key={pkg.code} style={{ padding: 20, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                  <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.4, color: C.goldDark, textTransform: "uppercase" }}>
-                      1-Month Plan
-                    </div>
-                    <div style={{ fontFamily: "'Outfit'", fontSize: 20, fontWeight: 800, color: C.navy, marginTop: 4 }}>
-                      {pkg.name}
-                    </div>
-                    <div style={{ fontFamily: "'Outfit'", fontSize: 26, fontWeight: 800, color: C.navy, margin: "10px 0 14px" }}>
-                      ₦{pkg.amountNgn.toLocaleString("en-NG")} <span style={{ fontSize: 12, fontWeight: 500, color: C.textSub }}>/ month</span>
-                    </div>
-                    <ul style={{ margin: "0 0 18px", paddingLeft: 18, fontSize: 13, color: C.textSub, lineHeight: 1.7 }}>
-                      {pkg.perks.map((perk) => <li key={perk}>{perk}</li>)}
-                    </ul>
-                  </div>
-                  <Btn
-                    variant="gold"
-                    onClick={() => {
-                      setCheckoutError("");
-                      setSelectedPkg(pkg);
+            {/* Billing Cycle Selector */}
+            <div style={{ display: "inline-flex", flexWrap: "wrap", gap: 6, padding: 6, border: `1.5px solid ${C.border}`, background: "#fff", borderRadius: 12, marginBottom: 20 }}>
+              {BILLING_CYCLES.map((cycle) => {
+                const active = billingCycle === cycle.id;
+                return (
+                  <button
+                    key={cycle.id}
+                    type="button"
+                    onClick={() => setBillingCycle(cycle.id)}
+                    style={{
+                      border: "none",
+                      background: active ? C.navy : "transparent",
+                      color: active ? "#fff" : C.navy,
+                      padding: "9px 14px",
+                      borderRadius: 8,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontFamily: "'DM Sans'",
                     }}
                   >
-                    Select {pkg.name}
-                  </Btn>
-                </Card>
-              ))}
+                    <span>{cycle.label}</span>
+                    {cycle.id !== "monthly" && (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: active ? C.goldLight : C.goldDark }}>
+                        {cycle.discount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 5 Package Cards */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, alignItems: "stretch" }}>
+              {PACKAGES.map((pkg) => {
+                const price = pkg.isCustom ? null : pkg.prices[billingCycle];
+
+                return (
+                  <Card key={pkg.id} style={{ padding: 18, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                    <div>
+                      <div style={{ borderBottom: `1px solid ${C.border}`, paddingBottom: 12, marginBottom: 12 }}>
+                        <div style={{ fontFamily: "'Outfit'", fontSize: 17, fontWeight: 800, color: C.navy }}>
+                          {pkg.name}
+                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: C.goldDark, marginTop: 4 }}>
+                          {pkg.licenceLabel}
+                        </div>
+                        {pkg.isCustom ? (
+                          <>
+                            <div style={{ fontFamily: "'Outfit'", fontSize: 22, fontWeight: 800, color: C.navy, marginTop: 10 }}>
+                              Contact Sales
+                            </div>
+                            <div style={{ fontSize: 11, color: C.textSub, marginTop: 4 }}>
+                              Custom quotation
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div style={{ fontFamily: "'Outfit'", fontSize: 24, fontWeight: 800, color: C.navy, marginTop: 10 }}>
+                              ₦{price.toLocaleString("en-NG")}
+                            </div>
+                            <div style={{ fontSize: 11, color: C.textSub, marginTop: 4 }}>
+                              {activeCycleMeta.label} · {activeCycleMeta.note}
+                            </div>
+                          </>
+                        )}
+                      </div>
+
+                      <ul style={{ listStyle: "none", padding: 0, margin: "0 0 18px", display: "flex", flexDirection: "column", gap: 7 }}>
+                        {PACKAGE_FEATURES.map((feat) => (
+                          <li key={feat.id} style={{ display: "flex", alignItems: "flex-start", gap: 7, fontSize: 12, lineHeight: 1.35, color: C.textSub }}>
+                            <span style={{ color: C.success, fontWeight: 800, flexShrink: 0 }} aria-hidden="true">✓</span>
+                            <span>{feat.label}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {pkg.isCustom ? (
+                      <Btn variant="outline" onClick={() => navigate(CORPORATE_ENQUIRY_PATH)}>
+                        Contact Sales
+                      </Btn>
+                    ) : (
+                      <Btn
+                        variant="gold"
+                        onClick={() => {
+                          setCheckoutError("");
+                          setSelectedPkg({ pkg, cycleMeta: activeCycleMeta, amountNgn: price });
+                        }}
+                      >
+                        Select {pkg.name.replace("RAFEL ", "")}
+                      </Btn>
+                    )}
+                  </Card>
+                );
+              })}
             </div>
           </div>
         ) : (
-          <>
+      <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 20 }}>
               <Stat label="ACTIVE LICENCES" value={purchased} />
               <Stat label="ASSIGNED" value={assigned} color={C.goldDark} />
@@ -324,10 +446,9 @@ export default function CommanderManagement() {
               </div>
             </div>
             {!canAdd && !isExpired && hasUsableSub && available === 0 && (
-              <AlertBox type="info">All {purchased} licences are in use. Deactivate a commander or upgrade your monthly plan to add another.</AlertBox>
+              <AlertBox type="info">All {purchased} licences are in use. Deactivate a commander or upgrade your plan to add another.</AlertBox>
             )}
-
-            <Card style={{ padding: 0, overflowX: "auto" }}>
+        <Card style={{ padding: 0, overflowX: "auto" }}>
               {loading ? (
                 <div style={{ padding: 40, textAlign: "center", color: C.textMuted }}>Loading…</div>
               ) : commanders.length === 0 ? (
@@ -373,16 +494,20 @@ export default function CommanderManagement() {
 
       {/* Package Confirmation -> Paystack Modal */}
       {selectedPkg && (
-        <Modal title="Confirm Monthly Subscription" onClose={checkingOut ? undefined : () => setSelectedPkg(null)}>
+        <Modal title="Confirm Subscription" onClose={checkingOut ? undefined : () => setSelectedPkg(null)}>
           {checkoutError && <AlertBox type="error">{checkoutError}</AlertBox>}
           <div style={{ background: C.bg, borderRadius: 12, padding: 14, marginBottom: 16, fontSize: 13, lineHeight: 1.9 }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span style={{ color: C.textSub }}>Package</span>
-              <strong>{selectedPkg.name}</strong>
+              <strong>{selectedPkg.pkg.name}</strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span style={{ color: C.textSub }}>Billing Cycle</span>
+              <strong>{selectedPkg.cycleMeta.label} ({selectedPkg.cycleMeta.note})</strong>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span style={{ color: C.textSub }}>Commander Licences</span>
-              <strong>{selectedPkg.licences} (1 Month)</strong>
+              <strong>{selectedPkg.pkg.licences}</strong>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span style={{ color: C.textSub }}>Regional Control Access</span>
