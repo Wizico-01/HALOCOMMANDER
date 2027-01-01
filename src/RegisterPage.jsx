@@ -62,58 +62,23 @@ export default function RegisterPage() {
         throw new Error("Could not create admin account. Please try again.");
       }
 
-      // 2. Create the company record
-      const slug =
-        companyName
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "")
-          .slice(0, 40) +
-        "-" +
-        Math.random().toString(36).slice(2, 6);
-
-      const { data: company, error: companyError } = await supabase
-        .from("companies")
-        .insert({
-          name: companyName,
-          slug,
-          licence_limit: 3,
-        })
-        .select()
-        .single();
-
-      if (companyError) throw companyError;
-
-      // 3. Create the company_admin profile linked to this company
-      const { error: profileError } = await supabase
-        .from("user_profiles")
-        .insert({
-          id: userId,
-          company_id: company.id,
-          full_name: fullName,
-          email,
-          phone,
-          role: "company_admin",
-          status: "active",
-          must_change_password: false,
-        });
-
-      if (profileError) throw profileError;
-
-      // 4. Automatically provision the 7-day free trial with 3 commander licences
-      const { error: trialError } = await supabase.rpc(
-        "start_free_trial_for_company",
+      // 2. Atomically create company, admin profile, and 7-day / 3-licence free trial
+      const { data: result, error: rpcError } = await supabase.rpc(
+        "complete_free_trial_signup",
         {
-          p_company_id: company.id,
-          p_admin_user_id: userId,
+          p_user_id: userId,
+          p_company_name: companyName,
+          p_full_name: fullName,
+          p_email: email,
+          p_phone: phone,
         }
       );
 
-      if (trialError) throw trialError;
+      if (rpcError) throw rpcError;
 
       setRegistered({
-        companyName: company.name,
-        companyCode: company.slug,
+        companyName,
+        companyCode: result?.slug || "",
         email,
       });
     } catch (error) {
