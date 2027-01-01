@@ -8,6 +8,24 @@ const corsHeaders = {
 
 const PRICE_PER_COMMANDER_NGN = 3500;
 
+type BillingCycle = "monthly" | "quarterly" | "annually";
+
+const CYCLE_DAYS: Record<BillingCycle, number> = {
+  monthly: 30,
+  quarterly: 90,
+  annually: 365,
+};
+
+function normalizeBillingCycle(raw: unknown, planCode?: unknown): BillingCycle {
+  if (raw === "quarterly" || raw === "annually" || raw === "monthly") {
+    return raw;
+  }
+  const code = String(planCode || "");
+  if (code.endsWith("_quarterly")) return "quarterly";
+  if (code.endsWith("_annually")) return "annually";
+  return "monthly";
+}
+
 function jsonRes(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -64,7 +82,7 @@ serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-    // Branch A: Existing company monthly subscription checkout
+    // Branch A: Existing company subscription checkout
     const { data: checkout } = await supabase
       .from("subscription_checkouts")
       .select("*")
@@ -77,6 +95,7 @@ serve(async (req) => {
           alreadyProcessed: true,
           companyId: checkout.company_id,
           planCode: checkout.plan_code,
+          billingCycle: normalizeBillingCycle(checkout.billing_cycle, checkout.plan_code),
           licenceCount: checkout.licence_quantity,
         });
       }
@@ -104,8 +123,15 @@ serve(async (req) => {
         );
       }
 
-      const nowIso = new Date().toISOString();
-      const periodEndIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      const billingCycle = normalizeBillingCycle(
+        checkout.billing_cycle ?? verifyData.data?.metadata?.billing_cycle,
+        checkout.plan_code
+      );
+      const periodDays = CYCLE_DAYS[billingCycle];
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const periodEndIso = new Date(nowMs + periodDays * 24 * 60 * 60 * 1000).toISOString();
 
       // Expire prior trial/active subscriptions for this company
       await supabase
@@ -114,13 +140,13 @@ serve(async (req) => {
         .eq("company_id", checkout.company_id)
         .in("status", ["trial", "expiring_soon", "active"]);
 
-      // Create new 1-month active subscription
+      // Create new active subscription matching the verified billing cycle
       const { data: sub, error: subErr } = await supabase
         .from("subscriptions")
         .insert({
           company_id: checkout.company_id,
           plan_code: checkout.plan_code,
-          billing_cycle: "monthly",
+          billing_cycle: billingCycle,
           licence_quantity: checkout.licence_quantity,
           currency: "NGN",
           status: "active",
@@ -157,7 +183,7 @@ serve(async (req) => {
           reference,
           purpose: "subscription_renewal",
           licence_quantity: checkout.licence_quantity,
-          billing_cycle: "monthly",
+          billing_cycle: billingCycle,
           amount: checkout.amount_ngn,
           currency: "NGN",
           status: "success",
@@ -177,6 +203,7 @@ serve(async (req) => {
       return jsonRes({
         companyId: checkout.company_id,
         planCode: checkout.plan_code,
+        billingCycle,
         licenceCount: checkout.licence_quantity,
         periodEnd: periodEndIso,
       });
