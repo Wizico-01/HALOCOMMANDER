@@ -1,12 +1,8 @@
 import { useState } from "react";
 import { navigate } from "./lib/nav.js";
-import { supabase } from "./supabase.js"; // adjust path if yours is named differently
+import { supabase } from "./supabase.js";
 import { C, FontStyles } from "./ui.jsx";
-import {
-  MONTHLY_PRICE_PER_COMMANDER,
-  CURRENCY_SYMBOL,
-  CORPORATE_ENQUIRY_PATH,
-} from "./HomePage.jsx";
+import { CORPORATE_ENQUIRY_PATH } from "./HomePage.jsx";
 
 const go = (p) => (e) => {
   e.preventDefault();
@@ -15,84 +11,116 @@ const go = (p) => (e) => {
 };
 
 export default function RegisterPage() {
-  const initialLicences = (() => {
-    try {
-      const p = new URLSearchParams(window.location.search).get("licences");
-      return p ? String(Math.max(1, parseInt(p, 10) || 1)) : "1";
-    } catch {
-      return "1";
-    }
-  })();
-
   const [f, setF] = useState({
     company: "",
     name: "",
     email: "",
     phone: "",
-    commanders: initialLicences,
+    password: "",
   });
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
-  const [checkingOut, setCheckingOut] = useState(false);
-  const [savedRequest, setSavedRequest] = useState(null);
+  const [registered, setRegistered] = useState(null);
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const unitPrice = MONTHLY_PRICE_PER_COMMANDER || 3500;
-  const licenceCount = Math.max(1, parseInt(f.commanders, 10) || 1);
-  const monthlyTotal = licenceCount * unitPrice;
 
   const submitForm = async (e) => {
     e.preventDefault();
     setErr("");
 
-    if (!f.company.trim() || !f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) {
+    const companyName = f.company.trim();
+    const fullName = f.name.trim();
+    const email = f.email.trim().toLowerCase();
+    const phone = f.phone.trim() || null;
+
+    if (!companyName || !fullName || !/^\S+@\S+\.\S+$/.test(email)) {
       setErr("Please enter your company name, full name and a valid work email.");
+      return;
+    }
+    if (!f.password || f.password.length < 8) {
+      setErr("Please create a password of at least 8 characters.");
       return;
     }
 
     setSaving(true);
     try {
-      const { data, error } = await supabase
-        .from("registration_requests")
+      // 1. Create the company admin Auth user
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email,
+        password: f.password,
+        options: {
+          data: {
+            full_name: fullName,
+            company_name: companyName,
+          },
+        },
+      });
+
+      if (authError) throw authError;
+      const userId = authData?.user?.id;
+      if (!userId) {
+        throw new Error("Could not create admin account. Please try again.");
+      }
+
+      // 2. Create the company record
+      const companyCode =
+        companyName
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "")
+          .slice(0, 6) +
+        "-" +
+        Math.floor(1000 + Math.random() * 9000);
+
+      const { data: company, error: companyError } = await supabase
+        .from("companies")
         .insert({
-          company_name: f.company.trim(),
-          contact_name: f.name.trim(),
-          email: f.email.trim().toLowerCase(),
-          phone: f.phone.trim() || null,
-          licence_count: licenceCount,
-          monthly_amount: monthlyTotal,
-          status: "pending_payment",
+          name: companyName,
+          code: companyCode,
+          status: "active",
         })
         .select()
         .single();
 
-      if (error) throw error;
-      setSavedRequest(data);
+      if (companyError) throw companyError;
+
+      // 3. Create the company_admin profile linked to this company
+      const { error: profileError } = await supabase
+        .from("user_profiles")
+        .insert({
+          id: userId,
+          company_id: company.id,
+          full_name: fullName,
+          email,
+          phone,
+          role: "company_admin",
+          status: "active",
+          must_change_password: false,
+        });
+
+      if (profileError) throw profileError;
+
+      // 4. Automatically provision the 7-day free trial with 3 commander licences
+      const { error: trialError } = await supabase.rpc(
+        "start_free_trial_for_company",
+        {
+          p_company_id: company.id,
+          p_admin_user_id: userId,
+        }
+      );
+
+      if (trialError) throw trialError;
+
+      setRegistered({
+        companyName: company.name,
+        companyCode: company.code,
+        email,
+      });
     } catch (error) {
-      setErr(error.message || "Could not save your request. Please try again.");
+      setErr(
+        error.message || "Could not complete free trial registration. Please try again."
+      );
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleCheckout = async () => {
-    setErr("");
-    setCheckingOut(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("init-paystack", {
-        body: {
-          requestId: savedRequest.id,
-          callbackUrl: `${window.location.origin}/register/success`,
-        },
-      });
-
-      if (error) throw error;
-      if (!data?.authorization_url) throw new Error(data?.error || "No checkout link returned.");
-
-      window.location.href = data.authorization_url;
-    } catch (error) {
-      setErr(error.message || "Could not start checkout. Please try again.");
-      setCheckingOut(false);
     }
   };
 
@@ -122,14 +150,26 @@ export default function RegisterPage() {
   };
 
   return (
-    <div style={{ fontFamily: "'DM Sans',sans-serif", color: C.text, background: C.bg, minHeight: "100vh", padding: "32px 16px" }}>
+    <div
+      style={{
+        fontFamily: "'DM Sans',sans-serif",
+        color: C.text,
+        background: C.bg,
+        minHeight: "100vh",
+        padding: "32px 16px",
+      }}
+    >
       <FontStyles />
       <div style={{ maxWidth: 480, margin: "0 auto" }}>
-        <a href="/" onClick={go("/")} style={{ color: C.textSub, fontSize: 13, textDecoration: "none" }}>
+        <a
+          href="/"
+          onClick={go("/")}
+          style={{ color: C.textSub, fontSize: 13, textDecoration: "none" }}
+        >
           ← Back to home
         </a>
 
-        {!savedRequest ? (
+        {!registered ? (
           <form
             onSubmit={submitForm}
             style={{
@@ -141,53 +181,129 @@ export default function RegisterPage() {
               boxShadow: C.shadow,
             }}
           >
-            <div style={{ color: C.goldDark, fontWeight: 700, fontSize: 12, letterSpacing: 2, marginBottom: 8 }}>
-              SELF-SERVICE MONTHLY SETUP
+            <div
+              style={{
+                color: C.goldDark,
+                fontWeight: 700,
+                fontSize: 12,
+                letterSpacing: 2,
+                marginBottom: 8,
+              }}
+            >
+              7-DAY FREE TRIAL
             </div>
-            <h1 style={{ fontFamily: "'Outfit'", fontSize: 26, fontWeight: 800, margin: "0 0 10px" }}>
+            <h1
+              style={{
+                fontFamily: "'Outfit'",
+                fontSize: 26,
+                fontWeight: 800,
+                margin: "0 0 10px",
+              }}
+            >
               Register your company
             </h1>
-            <p style={{ color: C.textSub, fontSize: 14, marginBottom: 18, lineHeight: 1.6 }}>
-              Enter your details and monthly commander licence count to review your order summary.
+            <p
+              style={{
+                color: C.textSub,
+                fontSize: 14,
+                marginBottom: 18,
+                lineHeight: 1.6,
+              }}
+            >
+              Create your company admin account to start your 7-day free trial immediately.
             </p>
+
+            {/* Automatic 3-licence trial badge (replaces manual licence selector) */}
+            <div
+              style={{
+                background: C.bg,
+                border: `1px solid ${C.border}`,
+                borderRadius: 10,
+                padding: "12px 14px",
+                marginBottom: 16,
+                fontSize: 13,
+                lineHeight: 1.5,
+              }}
+            >
+              <strong style={{ color: C.navy }}>Included automatically:</strong>{" "}
+              <strong>3 Commander licences</strong> active for <strong>7 days</strong> — no card
+              required today. After 7 days, you can subscribe to a monthly package right inside
+              your Admin Dashboard.
+            </div>
+
             {err && (
-              <div role="alert" style={{ color: C.danger, fontSize: 13, marginBottom: 12 }}>
+              <div
+                role="alert"
+                style={{ color: C.danger, fontSize: 13, marginBottom: 12 }}
+              >
                 {err}
               </div>
             )}
-            <input style={inp} placeholder="Company name" value={f.company} onChange={set("company")} />
-            <input style={inp} placeholder="Your full name" value={f.name} onChange={set("name")} />
-            <input style={inp} type="email" placeholder="Work email" value={f.email} onChange={set("email")} />
-            <input style={inp} type="tel" placeholder="Phone (optional)" value={f.phone} onChange={set("phone")} />
+
             <input
               style={inp}
-              type="number"
-              min="1"
-              placeholder="Commander licences needed (monthly)"
-              value={f.commanders}
-              onChange={set("commanders")}
+              placeholder="Company name"
+              value={f.company}
+              onChange={set("company")}
+            />
+            <input
+              style={inp}
+              placeholder="Your full name"
+              value={f.name}
+              onChange={set("name")}
+            />
+            <input
+              style={inp}
+              type="email"
+              placeholder="Work email"
+              value={f.email}
+              onChange={set("email")}
+            />
+            <input
+              style={inp}
+              type="tel"
+              placeholder="Phone (optional)"
+              value={f.phone}
+              onChange={set("phone")}
+            />
+            <input
+              style={inp}
+              type="password"
+              placeholder="Create password (min. 8 characters)"
+              value={f.password}
+              onChange={set("password")}
             />
 
-            <div style={{ background: C.bg, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 13, display: "flex", justifyContent: "space-between" }}>
-              <span>{licenceCount} × {CURRENCY_SYMBOL}{unitPrice.toLocaleString()} / month</span>
-              <strong>{CURRENCY_SYMBOL}{monthlyTotal.toLocaleString()}</strong>
-            </div>
-
-            <button type="submit" disabled={saving} style={{ ...btnGold, opacity: saving ? 0.7 : 1 }}>
-              {saving ? "Saving request..." : "Continue to order summary"}
+            <button
+              type="submit"
+              disabled={saving}
+              style={{ ...btnGold, opacity: saving ? 0.7 : 1 }}
+            >
+              {saving ? "Setting up your 7-day trial..." : "Start 7-Day Free Trial"}
             </button>
 
-            <p style={{ textAlign: "center", marginTop: 14, fontSize: 13, color: C.textSub }}>
-              Need an invoice or bank transfer?{" "}
+            <p
+              style={{
+                textAlign: "center",
+                marginTop: 14,
+                fontSize: 13,
+                color: C.textSub,
+              }}
+            >
+              Need custom enterprise billing?{" "}
               <a
                 href={CORPORATE_ENQUIRY_PATH}
                 onClick={go(CORPORATE_ENQUIRY_PATH)}
                 style={{ color: C.goldDark, fontWeight: 700, textDecoration: "none" }}
               >
-                Request Corporate Pricing
+                Contact Sales
               </a>
               {" · "}
-              <a href="/login" onClick={go("/login")} style={{ color: C.goldDark, fontWeight: 700, textDecoration: "none" }}>
+              <a
+                href="/login"
+                onClick={go("/login")}
+                style={{ color: C.goldDark, fontWeight: 700, textDecoration: "none" }}
+              >
                 Sign in
               </a>
             </p>
@@ -203,66 +319,73 @@ export default function RegisterPage() {
               boxShadow: C.shadow,
             }}
           >
-            <div style={{ color: C.success, fontWeight: 700, fontSize: 12, letterSpacing: 2, marginBottom: 8 }}>
-              REQUEST RECEIVED
+            <div
+              style={{
+                color: C.success,
+                fontWeight: 700,
+                fontSize: 12,
+                letterSpacing: 2,
+                marginBottom: 8,
+              }}
+            >
+              FREE TRIAL ACTIVATED
             </div>
-            <h1 style={{ fontFamily: "'Outfit'", fontSize: 24, fontWeight: 800, margin: "0 0 8px" }}>
-              Order summary
+            <h1
+              style={{
+                fontFamily: "'Outfit'",
+                fontSize: 24,
+                fontWeight: 800,
+                margin: "0 0 8px",
+              }}
+            >
+              Welcome to RAFEL Global
             </h1>
-            <p style={{ color: C.textSub, fontSize: 14, marginBottom: 18, lineHeight: 1.6 }}>
-              Your registration details have been saved. Review your monthly subscription below and proceed to checkout.
+            <p
+              style={{
+                color: C.textSub,
+                fontSize: 14,
+                marginBottom: 18,
+                lineHeight: 1.6,
+              }}
+            >
+              Your 7-day free trial is live with <strong>3 Commander licences</strong>. Sign in
+              to your Admin Dashboard to assign your commanders.
             </p>
 
-            {err && (
-              <div role="alert" style={{ color: C.danger, fontSize: 13, marginBottom: 12 }}>
-                {err}
-              </div>
-            )}
-
-            <div style={{ background: C.bg, borderRadius: 12, padding: 16, marginBottom: 18, fontSize: 14, lineHeight: 1.9 }}>
+            <div
+              style={{
+                background: C.bg,
+                borderRadius: 12,
+                padding: 16,
+                marginBottom: 18,
+                fontSize: 14,
+                lineHeight: 1.9,
+              }}
+            >
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: C.textSub }}>Company</span>
-                <strong>{savedRequest.company_name}</strong>
+                <strong>{registered.companyName}</strong>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span style={{ color: C.textSub }}>Company code</span>
+                <strong>{registered.companyCode}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: C.textSub }}>Admin email</span>
-                <strong>{savedRequest.email}</strong>
+                <strong>{registered.email}</strong>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: C.textSub }}>Commander licences</span>
-                <strong>{savedRequest.licence_count}</strong>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: C.textSub }}>Rate per licence</span>
-                <span>{CURRENCY_SYMBOL}{unitPrice.toLocaleString()} / month</span>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${C.border}`, marginTop: 8, paddingTop: 8, fontSize: 16 }}>
-                <strong>Total due today</strong>
-                <strong style={{ color: C.navy }}>
-                  {CURRENCY_SYMBOL}{Number(savedRequest.monthly_amount).toLocaleString()}
-                </strong>
+                <span style={{ color: C.textSub }}>Trial licences</span>
+                <strong>3 Commanders (7 days)</strong>
               </div>
             </div>
 
-            <button onClick={handleCheckout} disabled={checkingOut} style={{ ...btnGold, opacity: checkingOut ? 0.7 : 1 }}>
-              {checkingOut ? "Opening checkout..." : "Proceed to checkout"}
-            </button>
-
             <button
               type="button"
-              onClick={() => setSavedRequest(null)}
-              style={{
-                width: "100%",
-                marginTop: 10,
-                background: "transparent",
-                border: "none",
-                color: C.textSub,
-                fontSize: 13,
-                cursor: "pointer",
-                padding: 8,
-              }}
+              onClick={go("/login")}
+              style={btnGold}
             >
-              ← Edit details
+              Go to Admin Login
             </button>
           </div>
         )}
