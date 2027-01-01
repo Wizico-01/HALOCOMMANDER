@@ -8,11 +8,69 @@ const corsHeaders = {
 
 const PRICE_PER_COMMANDER_NGN = 3500;
 
-const PACKAGES: Record<string, { name: string; licences: number; amountNgn: number }> = {
-  starter_monthly: { name: "Starter Monthly", licences: 5, amountNgn: 25000 },
-  regional_monthly: { name: "Regional Monthly", licences: 15, amountNgn: 65000 },
-  command_monthly: { name: "Command Monthly", licences: 30, amountNgn: 120000 },
+type BillingCycle = "monthly" | "quarterly" | "annually";
+
+const PACKAGES: Record<
+  string,
+  { name: string; licences: number; prices: Record<BillingCycle, number> }
+> = {
+  essential: {
+    name: "RAFEL Essential",
+    licences: 10,
+    prices: { monthly: 96500, quarterly: 275025, annually: 1042200 },
+  },
+  standard: {
+    name: "RAFEL Standard",
+    licences: 20,
+    prices: { monthly: 131500, quarterly: 374775, annually: 1420200 },
+  },
+  advanced: {
+    name: "RAFEL Advanced",
+    licences: 50,
+    prices: { monthly: 236500, quarterly: 674025, annually: 2554200 },
+  },
+  premium: {
+    name: "RAFEL Premium",
+    licences: 100,
+    prices: { monthly: 411500, quarterly: 1172775, annually: 4444200 },
+  },
 };
+
+const CYCLE_MONTHS: Record<BillingCycle, number> = {
+  monthly: 1,
+  quarterly: 3,
+  annually: 12,
+};
+
+function resolvePackage(planCode: string, billingCycle?: string) {
+  // Supports both "essential_monthly" and "essential" + billingCycle
+  if (PACKAGES[planCode]) {
+    const cycle: BillingCycle =
+      billingCycle === "quarterly" || billingCycle === "annually" ? billingCycle : "monthly";
+    const pkg = PACKAGES[planCode];
+    return {
+      canonicalCode: `${planCode}_${cycle}`,
+      cycle,
+      name: pkg.name,
+      licences: pkg.licences,
+      amountNgn: pkg.prices[cycle],
+    };
+  }
+
+  const match = /^(essential|standard|advanced|premium)_(monthly|quarterly|annually)$/.exec(planCode);
+  if (!match) return null;
+
+  const pkgKey = match[1];
+  const cycle = match[2] as BillingCycle;
+  const pkg = PACKAGES[pkgKey];
+  return {
+    canonicalCode: planCode,
+    cycle,
+    name: pkg.name,
+    licences: pkg.licences,
+    amountNgn: pkg.prices[cycle],
+  };
+}
 
 function jsonRes(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,11 +95,11 @@ serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
     const body = await req.json();
-    const { requestId, companyId, planCode, callbackUrl } = body ?? {};
+    const { requestId, companyId, planCode, billingCycle, callbackUrl } = body ?? {};
 
-    // Branch A: Existing trial company subscribing to a monthly package
+    // Branch A: Existing trial/active company subscribing to a package
     if (companyId && planCode) {
-      const pkg = PACKAGES[planCode];
+      const pkg = resolvePackage(String(planCode), billingCycle);
       if (!pkg) {
         return jsonRes({ error: "Invalid subscription package" }, 400);
       }
@@ -82,7 +140,9 @@ serve(async (req) => {
       const { error: checkoutErr } = await supabase.from("subscription_checkouts").insert({
         reference,
         company_id: companyId,
-        plan_code: planCode,
+        plan_code: pkg.canonicalCode,
+        billing_cycle: pkg.cycle,
+        period_months: CYCLE_MONTHS[pkg.cycle],
         licence_quantity: pkg.licences,
         amount_ngn: pkg.amountNgn,
         status: "pending",
@@ -110,7 +170,9 @@ serve(async (req) => {
           metadata: {
             flow: "company_subscription",
             company_id: companyId,
-            plan_code: planCode,
+            plan_code: pkg.canonicalCode,
+            billing_cycle: pkg.cycle,
+            period_months: CYCLE_MONTHS[pkg.cycle],
             licence_quantity: pkg.licences,
           },
         }),
