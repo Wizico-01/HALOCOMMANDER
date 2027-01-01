@@ -142,7 +142,8 @@ export default function CommanderManagement() {
   );
   const purchased = isExpired ? 0 : (sub?.licence_quantity ?? 0);
   const available = Math.max(0, purchased - assigned);
-  const canAdd = !isExpired && sub?.status === "active" && available > 0;
+  const hasUsableSub = sub?.status === "active" || sub?.status === "trial";
+  const canAdd = !isExpired && hasUsableSub && available > 0;
 
   async function run(action, payload, onOk) {
     setBusy(true); setModalError("");
@@ -214,14 +215,16 @@ export default function CommanderManagement() {
   return (
     <div style={{ minHeight: "100vh", background: C.bg, fontFamily: "'DM Sans', sans-serif", color: C.text }}>
       <FontStyles />
-      <div style={{ background: C.navy, padding: "0 24px", height: 60, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 16px rgba(13,27,62,0.25)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <div style={{ background: C.navy, padding: "10px 16px", minHeight: 60, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, boxShadow: "0 2px 16px rgba(13,27,62,0.25)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
           <RafelLogo size={36} />
-          <div>
-            <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", letterSpacing: 2 }}>{(profile?.companies?.name || "").toUpperCase()} · COMMANDER MANAGEMENT</div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", letterSpacing: 2, wordBreak: "break-word" }}>
+              {(profile?.companies?.name || "").toUpperCase()} · COMMANDER MANAGEMENT
+            </div>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button onClick={() => setViewMode(viewMode === "packages" ? "commanders" : "packages")} style={{ ...smallBtn(C.goldLight), border: `1px solid ${C.goldBorder}` }}>
             {viewMode === "packages" ? "← Commanders" : "Monthly Plans"}
           </button>
@@ -320,7 +323,7 @@ export default function CommanderManagement() {
                 <Btn variant="gold" icon="＋" disabled={!canAdd} onClick={() => { setModalError(""); setShowCreate(true); }}>Add Commander</Btn>
               </div>
             </div>
-            {!canAdd && !isExpired && sub?.status === "active" && (
+            {!canAdd && !isExpired && hasUsableSub && available === 0 && (
               <AlertBox type="info">All {purchased} licences are in use. Deactivate a commander or upgrade your monthly plan to add another.</AlertBox>
             )}
 
