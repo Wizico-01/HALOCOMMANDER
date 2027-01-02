@@ -27,7 +27,10 @@ export function resolveView(profile, path) {
     if (path.startsWith("/control")) return { view: "control", canonical: "/control" };
     return { view: "admin", canonical: "/admin" };
   }
-  // control_room (or any other role) is strictly locked to /control
+  // regional_control and control_room are strictly locked to /control (never /admin)
+  if (profile.role === "regional_control" || profile.role === "control_room") {
+    return { view: "control", canonical: "/control" };
+  }
   return { view: "control", canonical: "/control" };
 }
 
@@ -39,6 +42,7 @@ export function toCommanderUser(profile) {
     username: profile.username || profile.email, // stable + unique per commander
     email: profile.email,
     companyName: profile.company_name || profile.companies?.name || "",
+    regionId: profile.region_id || null,
     regionState: profile.region_state || "",
   };
 }
@@ -55,22 +59,27 @@ function Splash() {
 function Router() {
   const { loading, session, profile, error, signOut } = useAuth();
   const path = usePath();
+  const currentPathname = (path || "/").split("?")[0];
 
   const ready = !!(session && profile && profile.status === "active" && !profile.must_change_password);
-  const target = ready ? resolveView(profile, path) : null;
+  const target = ready ? resolveView(profile, currentPathname) : null;
 
   useEffect(() => {
-    if (target && path !== target.canonical) navigate(target.canonical, { replace: true });
-  }, [target?.canonical, path]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (target && currentPathname !== target.canonical) {
+      const search = window.location.search || "";
+      const nextUrl = target.canonical === "/control" ? `${target.canonical}${search}` : target.canonical;
+      navigate(nextUrl, { replace: true });
+    }
+  }, [target?.canonical, currentPathname]);
 
   if (loading) return <Splash />;
   if (!session) {
     // Installed app (home-screen / Capacitor) goes straight to sign-in; website visitors see the homepage.
     const installed = !!window.Capacitor || window.matchMedia?.("(display-mode: standalone)").matches;
-    if (path === "/register" || path === "/request-trial") return <RegisterPage />;
-    if (path === "/register/success") return <RegisterSuccessPage />;
-    if (path === "/contact-sales") return <CorporateEnquiryPage />;
-    if (path === "/" && !installed) return <HomePage />;
+    if (currentPathname === "/register" || currentPathname === "/request-trial") return <RegisterPage />;
+    if (currentPathname === "/register/success") return <RegisterSuccessPage />;
+    if (currentPathname === "/contact-sales") return <CorporateEnquiryPage />;
+    if (currentPathname === "/" && !installed) return <HomePage />;
 
     return <LoginScreen />;
   }
