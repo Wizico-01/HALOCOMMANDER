@@ -15,8 +15,8 @@ function str(v: unknown, field: string, min: number, max: number): string {
   return s;
 }
 const optional = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-function uuid(v: unknown): string {
-  if (typeof v !== "string" || !UUID_RE.test(v)) throw new HttpError(400, "Invalid commander.");
+function uuid(v: unknown, label = "Invalid commander."): string {
+  if (typeof v !== "string" || !UUID_RE.test(v)) throw new HttpError(400, label);
   return v;
 }
 
@@ -36,6 +36,29 @@ Deno.serve(handle(async (req) => {
       const username = optional(body.username)?.toLowerCase() ?? null;
       if (username && !USERNAME_RE.test(username)) throw new HttpError(400, "Previous username may use letters, numbers, . _ - (3-40 characters).");
 
+      const rawRegionId = optional(body.regionId);
+      let regionId: string | null = null;
+      if (rawRegionId) {
+        regionId = uuid(rawRegionId, "Invalid region selected.");
+        const { data: region, error: regErr } = await admin
+          .from("regions")
+          .select("id")
+          .eq("id", regionId)
+          .eq("company_id", caller.companyId)
+          .maybeSingle();
+        if (regErr || !region) {
+          throw new HttpError(400, "Selected region does not belong to your company.");
+        }
+      } else {
+        const { count: regionCount } = await admin
+          .from("regions")
+          .select("id", { count: "exact", head: true })
+          .eq("company_id", caller.companyId);
+        if ((regionCount ?? 0) > 0) {
+          throw new HttpError(400, "Please assign this commander to a region.");
+        }
+      }
+
       // Fast, friendly pre-check (the database trigger is the real, race-proof enforcer).
       const { data: sub } = await admin.from("subscriptions").select("status, licence_quantity").eq("company_id", caller.companyId).maybeSingle();
       if (!sub) throw new HttpError(402, "Your company has no active subscription.");
@@ -45,7 +68,10 @@ Deno.serve(handle(async (req) => {
 
       const temporaryPassword = generateTempPassword(caller.companyName);
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
-        email, password: temporaryPassword, email_confirm: true, user_metadata: { full_name: fullName },
+        email,
+        password: temporaryPassword,
+        email_confirm: true,
+        user_metadata: { full_name: fullName, region_id: regionId },
       });
       if (createErr || !created?.user) {
         const dup = createErr?.code === "email_exists" || /already|registered/i.test(createErr?.message ?? "");
@@ -54,17 +80,47 @@ Deno.serve(handle(async (req) => {
         throw new HttpError(500, "Could not create the account. Please try again.");
       }
 
-      const { error: rpcErr } = await admin.rpc("provision_commander", {
-        p_company: caller.companyId, p_actor: caller.userId, p_user: created.user.id,
-        p_full_name: fullName, p_email: email, p_phone: phone, p_username: username,
+      let { error: rpcErr } = await admin.rpc("provision_commander", {
+        p_company: caller.companyId,
+        p_actor: caller.userId,
+        p_user: created.user.id,
+        p_full_name: fullName,
+        p_email: email,
+        p_phone: phone,
+        p_username: username,
+        p_region_id: regionId,
       });
+
+      // Fallback if the DB function hasn't been updated to accept p_region_id yet.
+      if (rpcErr && /p_region_id|function.*provision_commander/i.test(rpcErr.message ?? "")) {
+        const fallback = await admin.rpc("provision_commander", {
+          p_company: caller.companyId,
+          p_actor: caller.userId,
+          p_user: created.user.id,
+          p_full_name: fullName,
+          p_email: email,
+          p_phone: phone,
+          p_username: username,
+        });
+        rpcErr = fallback.error;
+        if (!rpcErr && regionId) {
+          const { error: regUpdErr } = await admin
+            .from("user_profiles")
+            .update({ region_id: regionId })
+            .eq("id", created.user.id)
+            .eq("company_id", caller.companyId);
+          if (regUpdErr) rpcErr = regUpdErr;
+        }
+      }
+
       if (rpcErr) {
         // Roll back the Auth user so a failed licence/profile step never leaves an orphan login.
         const { error: delErr } = await admin.auth.admin.deleteUser(created.user.id);
         if (delErr) console.error("orphan_auth_user_needs_cleanup", created.user.id);
         throw mapDbError(rpcErr);
       }
-      return json(201, { commander: { id: created.user.id, fullName, email }, temporaryPassword });
+
+      return json(201, { commander: { id: created.user.id, fullName, email, regionId }, temporaryPassword });
     }
 
     case "reset_password": {
