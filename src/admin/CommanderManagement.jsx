@@ -6,6 +6,7 @@ import { navigate } from "../lib/nav.js";
 import { AlertBox, Btn, C, Card, FontStyles, RafelLogo, Input, Modal } from "../ui.jsx";
 
 const FN = "manage-commanders";
+const REGIONS_FN = "manage-regions";
 const CORPORATE_ENQUIRY_PATH = "/contact-sales";
 const PLATFORM_FEE_MONTHLY = 61500;
 const MONTHLY_PRICE_PER_COMMANDER = 3500;
@@ -95,9 +96,10 @@ function Stat({ label, value, color }) {
 
 export default function CommanderManagement() {
   const { profile, signOut } = useAuth();
-  const [viewMode, setViewMode] = useState("commanders");
+  const [viewMode, setViewMode] = useState("commanders"); // "commanders" | "regions" | "packages"
   const [billingCycle, setBillingCycle] = useState("monthly");
   const [commanders, setCommanders] = useState([]);
+  const [regions, setRegions] = useState([]);
   const [assigned, setAssigned] = useState(0);
   const [sub, setSub] = useState(null);
   const [subStatusMeta, setSubStatusMeta] = useState(null);
@@ -105,6 +107,7 @@ export default function CommanderManagement() {
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [showCreateRegion, setShowCreateRegion] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [secret, setSecret] = useState(null);
   const [selectedPkg, setSelectedPkg] = useState(null);
@@ -128,12 +131,13 @@ export default function CommanderManagement() {
       subQuery = subQuery.eq("company_id", companyId);
     }
 
-    const [p, l, s] = await Promise.all([
+    const [p, l, s, regRes] = await Promise.all([
       supabase.from("user_profiles")
-        .select("id, full_name, email, phone, username, status, must_change_password, created_at")
+        .select("id, full_name, email, phone, username, region_id, status, must_change_password, created_at")
         .eq("role", "commander").order("created_at", { ascending: false }),
       supabase.from("commander_licenses").select("user_id").eq("status", "active"),
       subQuery.maybeSingle(),
+      callFn(REGIONS_FN, { action: "list_regions" }),
     ]);
 
     let statusMeta = null;
@@ -148,6 +152,7 @@ export default function CommanderManagement() {
     setLoadError(firstError ? "Could not load commanders. Check your connection and refresh." : "");
     setCommanders(p.data || []);
     setAssigned((l.data || []).length);
+    setRegions(regRes?.data?.regions || []);
 
     const nextSub = statusMeta ? {
       id: statusMeta.subscription_id || s.data?.id,
@@ -226,6 +231,12 @@ export default function CommanderManagement() {
   const hasUsableSub = sub?.status === "active" || sub?.status === "trial";
   const canAdd = !isExpired && hasUsableSub && available > 0;
 
+  const regionNameById = (regionId) => {
+    if (!regionId) return "Unassigned";
+    const found = regions.find((r) => r.id === regionId);
+    return found ? (found.code ? `${found.name} (${found.code})` : found.name) : "—";
+  };
+
   async function run(action, payload, onOk) {
     setBusy(true); setModalError("");
     const { data, error } = await callFn(FN, { action, ...payload });
@@ -236,21 +247,93 @@ export default function CommanderManagement() {
     return true;
   }
 
+  async function runRegion(action, payload, onOk) {
+    setBusy(true); setModalError("");
+    const { data, error } = await callFn(REGIONS_FN, { action, ...payload });
+    setBusy(false);
+    if (error) { setModalError(error); return false; }
+    await load();
+    onOk?.(data);
+    return true;
+  }
+
   function submitCreate(e) {
     e.preventDefault();
     const f = new FormData(e.target);
-    run("create", { fullName: f.get("fullName"), email: f.get("email"), phone: f.get("phone"), username: f.get("username") }, (d) => {
+    run("create", {
+      fullName: f.get("fullName"),
+      email: f.get("email"),
+      phone: f.get("phone"),
+      username: f.get("username"),
+      regionId: f.get("regionId") || null,
+    }, (d) => {
       setShowCreate(false);
       setSecret({ title: "Commander created", name: d.commander.fullName, email: d.commander.email, password: d.temporaryPassword });
     });
   }
 
+  async function submitCreateRegion(e) {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get("name") || "").trim();
+    const code = String(f.get("code") || "").trim();
+    const email = String(f.get("email") || "").trim();
+    const fullName = String(f.get("fullName") || "").trim() || `${name} Control Room`;
+    const password = String(f.get("password") || "").trim();
+
+    setBusy(true); setModalError("");
+    const { data: regData, error: regErr } = await callFn(REGIONS_FN, {
+      action: "create_region",
+      name,
+      code: code || null,
+    });
+    if (regErr || !regData?.region?.id) {
+      setBusy(false);
+      setModalError(regErr || "Could not create region.");
+      return;
+    }
+
+    const { data: accData, error: accErr } = await callFn(REGIONS_FN, {
+      action: "create_control_account",
+      regionId: regData.region.id,
+      email,
+      fullName,
+      password: password || undefined,
+    });
+    setBusy(false);
+
+    if (accErr) {
+      await load();
+      setModalError(`Region created, but control room account failed: ${accErr}`);
+      return;
+    }
+
+    setShowCreateRegion(false);
+    await load();
+    setSecret({
+      title: `Regional Control Room created (${regData.region.name})`,
+      name: accData.account.fullName,
+      email: accData.account.email,
+      password: accData.temporaryPassword,
+    });
+  }
+
   function doConfirm() {
-    const { type, commander } = confirm;
+    const { type, commander, account } = confirm;
     if (type === "reset") {
       run("reset_password", { targetId: commander.id }, (d) => {
         setConfirm(null);
         setSecret({ title: "Password reset", name: commander.full_name, email: commander.email, password: d.temporaryPassword });
+      });
+    } else if (type === "reset_region") {
+      runRegion("reset_control_password", { targetId: account.id }, (d) => {
+        setConfirm(null);
+        setSecret({ title: "Regional Control password reset", name: account.full_name, email: account.email, password: d.temporaryPassword });
+      });
+    } else if (type === "deactivate_region") {
+      runRegion("deactivate_control_account", { targetId: account.id }, () => {
+        setConfirm(null);
+        setNotice("Regional control room account deactivated and sessions revoked.");
       });
     } else {
       const action = { deactivate: "deactivate", reactivate: "reactivate", revoke: "revoke_sessions" }[type];
@@ -290,10 +373,12 @@ export default function CommanderManagement() {
   }
 
   const CONFIRM_TEXT = {
-    reset: (c) => `Reset the password for ${c.full_name}? Their current password stops working, all their sessions end, and they must choose a new password at next login.`,
-    revoke: (c) => `Sign ${c.full_name} out of every device now?`,
-    deactivate: (c) => `Deactivate ${c.full_name}? They lose access immediately and their licence is released for reuse.`,
-    reactivate: (c) => `Reactivate ${c.full_name}? This uses one available licence.`,
+    reset: (c) => `Reset the password for ${c.commander.full_name}? Their current password stops working, all their sessions end, and they must choose a new password at next login.`,
+    revoke: (c) => `Sign ${c.commander.full_name} out of every device now?`,
+    deactivate: (c) => `Deactivate ${c.commander.full_name}? They lose access immediately and their licence is released for reuse.`,
+    reactivate: (c) => `Reactivate ${c.commander.full_name}? This uses one available licence.`,
+    reset_region: (c) => `Reset the password for regional control account ${c.account.email}? Their current password stops working immediately.`,
+    deactivate_region: (c) => `Deactivate regional control account ${c.account.email}? They will be signed out of all devices immediately.`,
   };
 
   return (
@@ -309,8 +394,23 @@ export default function CommanderManagement() {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button onClick={() => setViewMode(viewMode === "packages" ? "commanders" : "packages")} style={{ ...smallBtn(C.goldLight), border: `1px solid ${C.goldBorder}` }}>
-            {viewMode === "packages" ? "← Commanders" : "Subscription Plans"}
+          <button
+            onClick={() => setViewMode("commanders")}
+            style={{ ...smallBtn(viewMode === "commanders" ? C.goldLight : "#ffffff"), border: `1px solid ${viewMode === "commanders" ? C.goldBorder : "rgba(255,255,255,0.25)"}` }}
+          >
+            Commanders
+          </button>
+          <button
+            onClick={() => setViewMode("regions")}
+            style={{ ...smallBtn(viewMode === "regions" ? C.goldLight : "#ffffff"), border: `1px solid ${viewMode === "regions" ? C.goldBorder : "rgba(255,255,255,0.25)"}` }}
+          >
+            Regions & Control Rooms
+          </button>
+          <button
+            onClick={() => setViewMode("packages")}
+            style={{ ...smallBtn(viewMode === "packages" ? C.goldLight : "#ffffff"), border: `1px solid ${viewMode === "packages" ? C.goldBorder : "rgba(255,255,255,0.25)"}` }}
+          >
+            Subscription Plans
           </button>
           <button onClick={() => navigate("/control")} style={{ ...smallBtn("#ffffff"), border: "1px solid rgba(255,255,255,0.25)" }}>← Control Room</button>
           <button onClick={signOut} style={{ ...smallBtn("#ffffff"), border: "1px solid rgba(255,255,255,0.25)" }}>Sign Out</button>
@@ -465,6 +565,105 @@ export default function CommanderManagement() {
               })}
             </div>
           </div>
+        ) : viewMode === "regions" ? (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <div style={{ fontFamily: "'Outfit'", fontSize: 18, fontWeight: 800, color: C.navy }}>
+                  Regions & Control Rooms ({regions.length})
+                </div>
+                <div style={{ fontSize: 12, color: C.textSub, marginTop: 2 }}>
+                  Unlimited and free — no commander licences are consumed for regional control rooms.
+                </div>
+              </div>
+              <div style={{ width: 260 }}>
+                <Btn variant="gold" icon="＋" onClick={() => { setModalError(""); setShowCreateRegion(true); }}>
+                  Create Regional Control Room
+                </Btn>
+              </div>
+            </div>
+
+            <Card style={{ padding: 0, overflowX: "auto" }}>
+              {loading ? (
+                <div style={{ padding: 40, textAlign: "center", color: C.textMuted }}>Loading…</div>
+              ) : regions.length === 0 ? (
+                <div style={{ padding: 40, textAlign: "center", color: C.textMuted }}>
+                  No regions yet. Create your first regional control room to isolate commanders and reports by region.
+                </div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+                  <thead>
+                    <tr style={{ background: C.bg, textAlign: "left" }}>
+                      {["REGION", "CONTROL ROOM ACCOUNT", "COMMANDERS", "STATUS", "ACTIONS"].map((h) => (
+                        <th key={h} style={{ padding: "10px 16px", fontSize: 9, letterSpacing: 1.5, color: C.textMuted, fontWeight: 700 }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {regions.map((r) => {
+                      const primaryAcc = r.controlAccounts?.[0] || null;
+                      const active = primaryAcc?.status === "active";
+                      return (
+                        <tr key={r.id} style={{ borderTop: `1px solid ${C.border}` }}>
+                          <td style={{ padding: "12px 16px" }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: C.navy }}>{r.name}</div>
+                            {r.code && (
+                              <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: C.goldDark }}>{r.code}</span>
+                            )}
+                          </td>
+                          <td style={{ padding: "12px 16px", fontSize: 12, color: C.textSub }}>
+                            {primaryAcc ? (
+                              <div>
+                                <div style={{ fontWeight: 600, color: C.navy }}>{primaryAcc.full_name}</div>
+                                <div>{primaryAcc.email}</div>
+                              </div>
+                            ) : "—"}
+                          </td>
+                          <td style={{ padding: "12px 16px", fontSize: 13, fontWeight: 700, color: C.navy }}>
+                            {r.commanderCount ?? 0}
+                          </td>
+                          <td style={{ padding: "12px 16px" }}>
+                            {primaryAcc ? (
+                              <span style={{
+                                fontSize: 9, fontWeight: 700, letterSpacing: 1, padding: "4px 10px", borderRadius: 20,
+                                color: active ? C.success : C.danger,
+                                background: active ? C.successBg : C.dangerBg,
+                                border: `1px solid ${(active ? C.success : C.danger)}33`,
+                                whiteSpace: "nowrap",
+                              }}>
+                                {active ? "ACTIVE" : "DEACTIVATED"}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: 11, color: C.textMuted }}>No account</span>
+                            )}
+                          </td>
+                          <td style={{ padding: "12px 16px" }}>
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                              <button style={smallBtn(C.navy)} onClick={() => navigate(`/control?region=${r.id}`)}>
+                                Open Dashboard
+                              </button>
+                              {primaryAcc && (
+                                <>
+                                  <button style={smallBtn(C.goldDark)} onClick={() => { setModalError(""); setConfirm({ type: "reset_region", account: primaryAcc }); }}>
+                                    Reset password
+                                  </button>
+                                  {active && (
+                                    <button style={smallBtn(C.danger)} onClick={() => { setModalError(""); setConfirm({ type: "deactivate_region", account: primaryAcc }); }}>
+                                      Deactivate
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+          </>
         ) : (
           <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 20 }}>
@@ -488,10 +687,10 @@ export default function CommanderManagement() {
               ) : commanders.length === 0 ? (
                 <div style={{ padding: 40, textAlign: "center", color: C.textMuted }}>No commanders yet. Add your first commander.</div>
               ) : (
-                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 780 }}>
                   <thead>
                     <tr style={{ background: C.bg, textAlign: "left" }}>
-                      {["NAME", "EMAIL", "PHONE", "STATUS", "ACTIONS"].map((h) => (
+                      {["NAME", "EMAIL", "PHONE", "REGION", "STATUS", "ACTIONS"].map((h) => (
                         <th key={h} style={{ padding: "10px 16px", fontSize: 9, letterSpacing: 1.5, color: C.textMuted, fontWeight: 700 }}>{h}</th>
                       ))}
                     </tr>
@@ -502,6 +701,7 @@ export default function CommanderManagement() {
                         <td style={{ padding: "12px 16px", fontSize: 13, fontWeight: 600 }}>{c.full_name}</td>
                         <td style={{ padding: "12px 16px", fontSize: 12, color: C.textSub }}>{c.email}</td>
                         <td style={{ padding: "12px 16px", fontSize: 12, color: C.textSub }}>{c.phone || "—"}</td>
+                        <td style={{ padding: "12px 16px", fontSize: 12, color: C.navy, fontWeight: 600 }}>{regionNameById(c.region_id)}</td>
                         <td style={{ padding: "12px 16px" }}><StatusPill commander={c} /></td>
                         <td style={{ padding: "12px 16px" }}>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -526,6 +726,7 @@ export default function CommanderManagement() {
         )}
       </div>
 
+      {/* Package Confirmation Modal */}
       {selectedPkg && (
         <Modal title="Confirm Subscription" onClose={checkingOut ? undefined : () => setSelectedPkg(null)}>
           {checkoutError && <AlertBox type="error">{checkoutError}</AlertBox>}
@@ -560,6 +761,25 @@ export default function CommanderManagement() {
         </Modal>
       )}
 
+      {/* Create Regional Control Room Modal */}
+      {showCreateRegion && (
+        <Modal title="Create Regional Control Room" onClose={busy ? undefined : () => setShowCreateRegion(false)}>
+          <form onSubmit={submitCreateRegion}>
+            {modalError && <AlertBox type="error">{modalError}</AlertBox>}
+            <Input label="REGION NAME" name="name" required placeholder="e.g. Port Harcourt Region" />
+            <Input label="REGION CODE (OPTIONAL)" name="code" placeholder="e.g. PHC" autoCapitalize="characters" />
+            <Input label="ACCOUNT DISPLAY NAME" name="fullName" placeholder="e.g. PHC Control Room" />
+            <Input label="CONTROL ROOM EMAIL" name="email" type="email" required placeholder="e.g. phc-control@company.com" />
+            <Input label="PASSWORD (OPTIONAL)" name="password" type="text" hint="Leave blank to auto-generate a secure password shown once after creation." />
+            <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+              <Btn variant="outline" onClick={() => setShowCreateRegion(false)} disabled={busy}>Cancel</Btn>
+              <Btn type="submit" disabled={busy}>{busy ? "Creating…" : "Create Region & Account"}</Btn>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Add Commander Modal */}
       {showCreate && (
         <Modal title="Add commander" onClose={busy ? undefined : () => setShowCreate(false)}>
           <form onSubmit={submitCreate}>
@@ -567,6 +787,29 @@ export default function CommanderManagement() {
             <Input label="FULL NAME" name="fullName" required />
             <Input label="EMAIL ADDRESS" name="email" type="email" required hint="This is the commander's login. It must not be registered anywhere else." />
             <Input label="PHONE NUMBER" name="phone" type="tel" />
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: "block", fontSize: 10, fontWeight: 700, letterSpacing: 1.2, color: C.textMuted, marginBottom: 6 }}>
+                REGION / CONTROL ROOM {regions.length > 0 ? "*" : "(OPTIONAL)"}
+              </label>
+              <select
+                name="regionId"
+                required={regions.length > 0}
+                defaultValue=""
+                style={{
+                  width: "100%", padding: "11px 12px", borderRadius: 10, border: `1.5px solid ${C.border}`,
+                  fontSize: 13, fontFamily: "'DM Sans'", color: C.text, background: "#fff",
+                }}
+              >
+                <option value="">
+                  {regions.length > 0 ? "Select a region…" : "No regions created yet"}
+                </option>
+                {regions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}{r.code ? ` (${r.code})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
             <Input label="PREVIOUS USERNAME (OPTIONAL)" name="username" autoCapitalize="none"
               hint="Only if this commander used the old app. Restores their task history, e.g. commanderjohn." />
             <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
@@ -580,20 +823,20 @@ export default function CommanderManagement() {
       {confirm && (
         <Modal title="Please confirm" onClose={busy ? undefined : () => setConfirm(null)}>
           {modalError && <AlertBox type="error">{modalError}</AlertBox>}
-          <p style={{ fontSize: 13, color: C.textSub, lineHeight: 1.6, marginBottom: 18 }}>{CONFIRM_TEXT[confirm.type](confirm.commander)}</p>
+          <p style={{ fontSize: 13, color: C.textSub, lineHeight: 1.6, marginBottom: 18 }}>{CONFIRM_TEXT[confirm.type](confirm)}</p>
           <div style={{ display: "flex", gap: 10 }}>
             <Btn variant="outline" onClick={() => setConfirm(null)} disabled={busy}>Cancel</Btn>
-            <Btn variant={confirm.type === "deactivate" ? "danger" : "primary"} onClick={doConfirm} disabled={busy}>{busy ? "Working…" : "Confirm"}</Btn>
+            <Btn variant={confirm.type === "deactivate" || confirm.type === "deactivate_region" ? "danger" : "primary"} onClick={doConfirm} disabled={busy}>{busy ? "Working…" : "Confirm"}</Btn>
           </div>
         </Modal>
       )}
 
       {secret && (
         <Modal title={secret.title}>
-          <AlertBox type="info">This temporary password is shown <strong>only once</strong>. It is not stored anywhere and cannot be viewed again. Give it to {secret.name} securely; they must change it at first login.</AlertBox>
+          <AlertBox type="info">This password is shown <strong>only once</strong>. Save it securely—you can reset it anytime from the dashboard.</AlertBox>
           <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 4 }}>LOGIN EMAIL</div>
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 14 }}>{secret.email}</div>
-          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 4 }}>TEMPORARY PASSWORD</div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 4 }}>PASSWORD</div>
           <div data-testid="temp-password" style={{ fontFamily: "monospace", fontSize: 16, fontWeight: 700, background: C.goldBg, border: `1.5px solid ${C.goldBorder}`, borderRadius: 10, padding: "12px 14px", marginBottom: 14, wordBreak: "break-all", userSelect: "all" }}>{secret.password}</div>
           <div style={{ display: "flex", gap: 10 }}>
             <Btn variant="outline" onClick={() => navigator.clipboard?.writeText(secret.password)}>Copy</Btn>
