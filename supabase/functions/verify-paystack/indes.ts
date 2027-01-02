@@ -148,6 +148,7 @@ serve(async (req) => {
           plan_code: checkout.plan_code,
           billing_cycle: billingCycle,
           licence_quantity: checkout.licence_quantity,
+          unit_price: PRICE_PER_COMMANDER_NGN,
           currency: "NGN",
           status: "active",
           reference,
