@@ -133,47 +133,31 @@ serve(async (req) => {
       const nowIso = new Date(nowMs).toISOString();
       const periodEndIso = new Date(nowMs + periodDays * 24 * 60 * 60 * 1000).toISOString();
 
-      // Expire prior trial/active subscriptions for this company
-      await supabase
-        .from("subscriptions")
-        .update({ status: "expired", updated_at: nowIso })
-        .eq("company_id", checkout.company_id)
-        .in("status", ["trial", "expiring_soon", "active"]);
-
-      // Create new active subscription matching the verified billing cycle
+      // Upsert the single subscription row for this company (satisfies subscriptions_company_id_key)
       const { data: sub, error: subErr } = await supabase
         .from("subscriptions")
-        .insert({
-          company_id: checkout.company_id,
-          plan_code: checkout.plan_code,
-          billing_cycle: billingCycle,
-          licence_quantity: checkout.licence_quantity,
-          unit_price: PRICE_PER_COMMANDER_NGN,
-          currency: "NGN",
-          status: "active",
-          reference,
-          current_period_start: nowIso,
-          current_period_end: periodEndIso,
-          cancel_at_period_end: false,
-          provider: "paystack",
-          created_at: nowIso,
-          updated_at: nowIso,
-        })
+        .upsert(
+          {
+            company_id: checkout.company_id,
+            plan_code: checkout.plan_code,
+            billing_cycle: billingCycle,
+            licence_quantity: checkout.licence_quantity,
+            unit_price: PRICE_PER_COMMANDER_NGN,
+            currency: "NGN",
+            status: "active",
+            reference,
+            current_period_start: nowIso,
+            current_period_end: periodEndIso,
+            cancel_at_period_end: false,
+            provider: "paystack",
+            updated_at: nowIso,
+          },
+          { onConflict: "company_id" }
+        )
         .select("id")
         .single();
 
-      if (subErr) throw new Error(`subscriptions insert: ${subErr.message}`);
-
-      // Provision paid commander licence rows for this subscription
-      const licenceRows = Array.from({ length: checkout.licence_quantity }, () => ({
-        company_id: checkout.company_id,
-        subscription_id: sub.id,
-        status: "available",
-        expires_at: periodEndIso,
-        is_trial: false,
-      }));
-      const { error: licErr } = await supabase.from("commander_licenses").insert(licenceRows);
-      if (licErr) throw new Error(`commander_licenses insert: ${licErr.message}`);
+      if (subErr) throw new Error(`subscriptions upsert: ${subErr.message}`);
 
       // Record verified payment (idempotent on unique reference)
       const { error: payErr } = await supabase.from("payments").upsert(
