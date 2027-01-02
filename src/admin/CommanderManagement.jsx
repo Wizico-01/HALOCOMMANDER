@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase.js";
 import { callFn } from "../lib/fn.js";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -59,7 +59,6 @@ const PACKAGES = [
   },
 ];
 
-// Identical across every package.
 const PACKAGE_FEATURES = [
   { id: "commander_app", label: "Commander reporting application" },
   { id: "control_room", label: "Centralized control room dashboard" },
@@ -96,8 +95,8 @@ function Stat({ label, value, color }) {
 
 export default function CommanderManagement() {
   const { profile, signOut } = useAuth();
-  const [viewMode, setViewMode] = useState("commanders"); // "commanders" | "packages"
-  const [billingCycle, setBillingCycle] = useState("monthly"); // "monthly" | "quarterly" | "annually"
+  const [viewMode, setViewMode] = useState("commanders");
+  const [billingCycle, setBillingCycle] = useState("monthly");
   const [commanders, setCommanders] = useState([]);
   const [assigned, setAssigned] = useState(0);
   const [sub, setSub] = useState(null);
@@ -106,24 +105,35 @@ export default function CommanderManagement() {
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [showCreate, setShowCreate] = useState(false);
-  const [confirm, setConfirm] = useState(null);   // { type, commander }
-  const [secret, setSecret] = useState(null);     // { title, name, email, password } shown ONCE
-  const [selectedPkg, setSelectedPkg] = useState(null); // { pkg, cycleMeta, amountNgn }
+  const [confirm, setConfirm] = useState(null);
+  const [secret, setSecret] = useState(null);
+  const [selectedPkg, setSelectedPkg] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState("");
 
+  const verifiedRef = useRef(null);
   const companyId = profile?.company_id;
   const activeCycleMeta = BILLING_CYCLES.find((c) => c.id === billingCycle) || BILLING_CYCLES[0];
 
   const load = useCallback(async () => {
+    let subQuery = supabase
+      .from("subscriptions")
+      .select("id, plan_code, licence_quantity, status, current_period_end")
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (companyId) {
+      subQuery = subQuery.eq("company_id", companyId);
+    }
+
     const [p, l, s] = await Promise.all([
       supabase.from("user_profiles")
         .select("id, full_name, email, phone, username, status, must_change_password, created_at")
         .eq("role", "commander").order("created_at", { ascending: false }),
       supabase.from("commander_licenses").select("user_id").eq("status", "active"),
-      supabase.from("subscriptions").select("id, plan_code, licence_quantity, status, current_period_end").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      subQuery.maybeSingle(),
     ]);
 
     let statusMeta = null;
@@ -138,15 +148,19 @@ export default function CommanderManagement() {
     setLoadError(firstError ? "Could not load commanders. Check your connection and refresh." : "");
     setCommanders(p.data || []);
     setAssigned((l.data || []).length);
-    setSub(statusMeta ? {
+
+    const nextSub = statusMeta ? {
       id: statusMeta.subscription_id || s.data?.id,
       plan_code: statusMeta.plan_code || s.data?.plan_code,
       licence_quantity: statusMeta.licence_quantity ?? s.data?.licence_quantity ?? 0,
       status: statusMeta.status || s.data?.status || "none",
       current_period_end: statusMeta.current_period_end || s.data?.current_period_end || null,
-    } : (s.data || null));
+    } : (s.data || null);
+
+    setSub(nextSub);
     setSubStatusMeta(statusMeta);
     setLoading(false);
+    return nextSub;
   }, [companyId]);
 
   useEffect(() => { load(); }, [load]);
@@ -157,26 +171,49 @@ export default function CommanderManagement() {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get("reference");
     if (params.get("payment") !== "success" || !ref) return;
+    if (verifiedRef.current === ref) return;
+    verifiedRef.current = ref;
 
+    // Strip query params immediately so reloads never re-trigger verification
+    window.history.replaceState({}, "", "/admin");
+
+    let cancelled = false;
     (async () => {
       setNotice("Verifying Paystack payment…");
       const { data, error } = await supabase.functions.invoke("verify-paystack", {
         body: { reference: ref },
       });
-      window.history.replaceState({}, "", "/admin");
+      if (cancelled) return;
+
+      const latestSub = await load();
+      if (cancelled) return;
+
+      const subLooksActive =
+        latestSub?.status === "active" &&
+        (!latestSub?.current_period_end || new Date(latestSub.current_period_end) > new Date());
 
       if (error || data?.error) {
+        if (subLooksActive) {
+          setLoadError("");
+          setNotice(
+            `Subscription active (${latestSub.plan_code || "plan"} · ${latestSub.licence_quantity || 0} licences). Regional control & commander access are live.`
+          );
+          setViewMode("commanders");
+          return;
+        }
         setNotice("");
         setLoadError(data?.error || error?.message || "Payment verification failed.");
         return;
       }
 
+      setLoadError("");
       setNotice(
-        `Subscription active (${data.planCode || "plan"} · ${data.licenceCount || 0} licences). Regional control & commander access are live.`
+        `Subscription active (${data.planCode || latestSub?.plan_code || "plan"} · ${data.totalLicenceCount || data.licenceCount || latestSub?.licence_quantity || 0} licences). Regional control & commander access are live.`
       );
       setViewMode("commanders");
-      await load();
     })();
+
+    return () => { cancelled = true; };
   }, [companyId, load]);
 
   const isExpired = Boolean(
@@ -284,7 +321,6 @@ export default function CommanderManagement() {
         {notice && <AlertBox type="success" onClose={() => setNotice("")}>{notice}</AlertBox>}
         {loadError && <AlertBox type="error">{loadError}</AlertBox>}
 
-        {/* Trial Expiration / Subscription Notification Banner */}
         {isExpired && (
           <Card style={{ padding: "16px 20px", marginBottom: 18, border: `1.5px solid ${C.danger}`, background: C.dangerBg }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
@@ -330,7 +366,6 @@ export default function CommanderManagement() {
               </button>
             </div>
 
-            {/* Billing Cycle Selector */}
             <div style={{ display: "inline-flex", flexWrap: "wrap", gap: 6, padding: 6, border: `1.5px solid ${C.border}`, background: "#fff", borderRadius: 12, marginBottom: 20 }}>
               {BILLING_CYCLES.map((cycle) => {
                 const active = billingCycle === cycle.id;
@@ -365,7 +400,6 @@ export default function CommanderManagement() {
               })}
             </div>
 
-            {/* 5 Package Cards */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, alignItems: "stretch" }}>
               {PACKAGES.map((pkg) => {
                 const price = pkg.isCustom ? null : pkg.prices[billingCycle];
@@ -432,7 +466,7 @@ export default function CommanderManagement() {
             </div>
           </div>
         ) : (
-      <>
+          <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 20 }}>
               <Stat label="ACTIVE LICENCES" value={purchased} />
               <Stat label="ASSIGNED" value={assigned} color={C.goldDark} />
@@ -448,7 +482,7 @@ export default function CommanderManagement() {
             {!canAdd && !isExpired && hasUsableSub && available === 0 && (
               <AlertBox type="info">All {purchased} licences are in use. Deactivate a commander or upgrade your plan to add another.</AlertBox>
             )}
-        <Card style={{ padding: 0, overflowX: "auto" }}>
+            <Card style={{ padding: 0, overflowX: "auto" }}>
               {loading ? (
                 <div style={{ padding: 40, textAlign: "center", color: C.textMuted }}>Loading…</div>
               ) : commanders.length === 0 ? (
@@ -492,7 +526,6 @@ export default function CommanderManagement() {
         )}
       </div>
 
-      {/* Package Confirmation -> Paystack Modal */}
       {selectedPkg && (
         <Modal title="Confirm Subscription" onClose={checkingOut ? undefined : () => setSelectedPkg(null)}>
           {checkoutError && <AlertBox type="error">{checkoutError}</AlertBox>}
