@@ -5,7 +5,7 @@ const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 
 const PROFILE_COLUMNS =
-  "id, company_id, full_name, email, phone, username, role, region_state, status, must_change_password, companies(name)";
+  "id, company_id, full_name, email, phone, username, role, region_id, region_state, status, must_change_password, companies(name)";
 
 export function friendlySignInError(err) {
   const m = String(err?.message || "").toLowerCase();
